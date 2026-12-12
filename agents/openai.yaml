@@ -1,0 +1,4 @@
+interface:
+  display_name: "OpenClass 课程制作"
+  short_description: "选择教材和答案册，批量生成带交互板书、逐段讲解和难点追问的课程包"
+  default_prompt: "用 $openclass-course 根据我选择的教材和要求生成完整课程包，按章节编排，配上合适的交互板书和逐段教学问答。"

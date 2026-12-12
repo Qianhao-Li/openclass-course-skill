@@ -1,0 +1,256 @@
+{
+  "spec": {
+    "title": "同一时刻，小车在哪里？",
+    "description": "先把时间移到 2 秒，再调节加速度。观察位置与速度的读数。",
+    "kind": "process",
+    "timeline": {
+      "mode": "time",
+      "duration": 4,
+      "unit": "s"
+    },
+    "controls": [
+      {
+        "id": "acc",
+        "kind": "range",
+        "label": "加速度",
+        "minimum": 1,
+        "maximum": 3,
+        "step": 0.5,
+        "default": 2,
+        "unit": "m/s²",
+        "observable": "position"
+      }
+    ],
+    "goals": [
+      {
+        "description": "在同一时刻比较不同加速度下的位置，再在同一加速度下比较相邻秒的位移。",
+        "control_ids": [
+          "acc",
+          "timeline"
+        ]
+      }
+    ],
+    "assumptions": [
+      "小车从原点静止出发，加速度恒定，车轮尺寸仅作示意。"
+    ],
+    "content_model": {
+      "detail": "compact",
+      "scope": "沿直轨道运动的前 4 秒。",
+      "elements": [
+        {
+          "id": "kinematics",
+          "label": "位置与速度",
+          "description": "以车身中心的竖线为位置标记，正方向向右。",
+          "rule": "v=at，s=at²/2，使用国际单位制。"
+        }
+      ],
+      "stages": [
+        {
+          "id": "drive",
+          "label": "加速",
+          "initial_state": "从静止出发",
+          "evolution": "速度按时间线性增加",
+          "exit_condition": "展示到 4 s",
+          "terminal": true
+        }
+      ],
+      "initial_stages": [
+        "drive"
+      ],
+      "termination": "4 s 为观察终点。",
+      "probes": [
+        {
+          "id": "p0",
+          "time": 0,
+          "covers": [
+            "kinematics",
+            "drive"
+          ],
+          "active_stages": [
+            "drive"
+          ],
+          "parameters": [
+            {
+              "id": "acc",
+              "value": 2
+            }
+          ],
+          "reference": "由速度图斜率 2 和底边 0 得高 0，三角形面积 0。",
+          "expectations": [
+            {
+              "key": "position",
+              "value": 0
+            },
+            {
+              "key": "velocity",
+              "value": 0
+            }
+          ]
+        },
+        {
+          "id": "p1",
+          "time": 2,
+          "covers": [
+            "kinematics",
+            "drive"
+          ],
+          "active_stages": [
+            "drive"
+          ],
+          "parameters": [
+            {
+              "id": "acc",
+              "value": 2
+            }
+          ],
+          "reference": "由速度图斜率 2 和底边 2 得高 4，三角形面积 4。",
+          "expectations": [
+            {
+              "key": "position",
+              "value": 4
+            },
+            {
+              "key": "velocity",
+              "value": 4
+            }
+          ]
+        },
+        {
+          "id": "p2",
+          "time": 4,
+          "covers": [
+            "kinematics",
+            "drive"
+          ],
+          "active_stages": [
+            "drive"
+          ],
+          "parameters": [
+            {
+              "id": "acc",
+              "value": 2
+            }
+          ],
+          "reference": "由速度图斜率 2 和底边 4 得高 8，三角形面积 16。",
+          "expectations": [
+            {
+              "key": "position",
+              "value": 16
+            },
+            {
+              "key": "velocity",
+              "value": 8
+            }
+          ]
+        },
+        {
+          "id": "p3",
+          "time": 2,
+          "covers": [
+            "kinematics",
+            "drive"
+          ],
+          "active_stages": [
+            "drive"
+          ],
+          "parameters": [
+            {
+              "id": "acc",
+              "value": 1
+            }
+          ],
+          "reference": "由速度图斜率 1 和底边 2 得高 2，三角形面积 2。",
+          "expectations": [
+            {
+              "key": "position",
+              "value": 2
+            },
+            {
+              "key": "velocity",
+              "value": 2
+            }
+          ]
+        },
+        {
+          "id": "p4",
+          "time": 2,
+          "covers": [
+            "kinematics",
+            "drive"
+          ],
+          "active_stages": [
+            "drive"
+          ],
+          "parameters": [
+            {
+              "id": "acc",
+              "value": 3
+            }
+          ],
+          "reference": "由速度图斜率 3 和底边 2 得高 6，三角形面积 6。",
+          "expectations": [
+            {
+              "key": "position",
+              "value": 6
+            },
+            {
+              "key": "velocity",
+              "value": 6
+            }
+          ]
+        },
+        {
+          "id": "p5",
+          "time": 4,
+          "covers": [
+            "kinematics",
+            "drive"
+          ],
+          "active_stages": [
+            "drive"
+          ],
+          "parameters": [
+            {
+              "id": "acc",
+              "value": 3
+            }
+          ],
+          "reference": "由速度图斜率 3 和底边 4 得高 12，三角形面积 24。",
+          "expectations": [
+            {
+              "key": "position",
+              "value": 24
+            },
+            {
+              "key": "velocity",
+              "value": 12
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "source": {
+    "html": "<svg viewBox=\"0 0 560 198\" aria-label=\"小车位置和速度读数\" style=\"display:block;width:100%\"></svg>",
+    "javascript": "OpenClassVisual.register({render(ctx){\n const t=ctx.time, a=ctx.parameters.acc, v=a*t, s=v*t/2, x=40+20*s;\n let ticks='';\n for(let i=0;i<=24;i+=2){let u=40+20*i;\n ticks+='<path stroke=\"#76949c\" d=\"M'+u+' 112v'+(i%4?6:12)+'\"/>';\n if(i%4===0)ticks+='<text x=\"'+u+'\" y=\"150\" text-anchor=\"middle\">'+i+'</text>';}\n ctx.root.querySelector('svg').innerHTML='<rect width=\"560\" height=\"198\" rx=\"14\" fill=\"#eff7f5\"/><g font-size=\"19\" fill=\"#153e48\"><text x=\"22\" y=\"32\">位置 '+s.toFixed(2)+' m</text><text x=\"292\" y=\"32\">速度 '+v.toFixed(2)+' m/s</text><path stroke=\"#789399\" stroke-width=\"2\" d=\"M40 112H520\"/>'+ticks+'<text x=\"280\" y=\"183\" text-anchor=\"middle\" font-size=\"17\">距出发点的距离 / m</text></g><path stroke=\"#008974\" stroke-width=\"5\" d=\"M40 112H'+x+'\"/><g transform=\"translate('+x+' 0)\"><path d=\"M-26 91V76L-18 75L-11 61H10L18 75H26V91Z\" fill=\"#07685c\"/><path fill=\"#caf0e8\" d=\"M-14 75L-9 65H7L13 75Z\"/><g fill=\"#173c47\"><circle cx=\"-15\" cy=\"92\" r=\"7\"/><circle cx=\"15\" cy=\"92\" r=\"7\"/></g><path stroke=\"#c95824\" stroke-width=\"3\" d=\"M0 96V124\"/></g>';\n return {position:s,velocity:v,_stages:['drive']};\n}});",
+    "explanation": "定住时间改变加速度，观察位移与速度同步变化。再固定加速度拖动时间轴，对比每秒通过的距离。",
+    "coverage": [
+      {
+        "content_id": "kinematics",
+        "selector": "svg",
+        "observation_keys": [
+          "position",
+          "velocity"
+        ]
+      },
+      {
+        "content_id": "drive",
+        "selector": "svg",
+        "observation_keys": [
+          "position",
+          "velocity"
+        ]
+      }
+    ]
+  }
+}

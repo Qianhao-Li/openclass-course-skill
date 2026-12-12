@@ -1,0 +1,472 @@
+#!/usr/bin/env python3
+"""Create and inspect portable OpenClass courses. Network only needed for setup."""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import uuid
+import venv
+from datetime import datetime, timezone
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,79}")
+MARK = re.compile(r"\[\[visual:([A-Za-z0-9_-]+)\]\]")
+
+
+def need(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def nonempty(v):
+    return isinstance(v, str) and bool(v.strip())
+
+
+def fingerprint(obj):
+    return hashlib.sha256(
+        json.dumps(obj, ensure_ascii=False, sort_keys=True, allow_nan=False).encode()
+    ).hexdigest()
+
+
+def filehash(path):
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def parse(path):
+    def pairs(items):
+        need(len(items) == len(dict(items)), f"{path}: duplicate JSON key")
+        return dict(items)
+
+    return json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=pairs)
+
+
+def save(path, data):
+    path.parent.mkdir(exist_ok=True, parents=True)
+    with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=path.parent, delete=False) as f:
+        json.dump(data, f, indent=2, ensure_ascii=False, allow_nan=False)
+        f.write("\n")
+    os.replace(f.name, path)
+
+
+def git(repo, *args):
+    return subprocess.run(
+        ["git", "-C", str(repo), *args], text=True, capture_output=True, timeout=25, check=False
+    ).stdout.strip()
+
+
+STUDIO = "bcc80f8565c2c18e5b2a65ea49e325868d8dfe05"
+STUDIO_URL = "https://github.com/Qianhao-Li/openclass-studio.git"
+CACHE = (
+    Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")).expanduser().resolve()
+    / "openclass-course"
+)
+DEFAULT = CACHE / ("studio-" + STUDIO[:12])
+
+
+SPEC = "0d4d6a6a30d28b61830e54c70e4081eae834fd3a"
+READER = CACHE / ("agentpkg-" + SPEC[:12])
+
+
+def install_reader():
+    if (READER / "ready").is_file():
+        return
+    need(sys.version_info >= (3, 11), "The reader requires Python 3.11+")
+    venv.EnvBuilder(with_pip=True).create(READER)
+    subprocess.run(
+        [
+            str(READER / "bin/python"),
+            "-m",
+            "pip",
+            "install",
+            "git+https://github.com/Qianhao-Li/agent-package-spec.git@" + SPEC,
+        ],
+        check=True,
+    )
+    subprocess.run([str(READER / "bin/python"), "-c", "from agentpkg import inspect_ridoc"], check=True)
+    (READER / "ready").write_text(SPEC)
+
+
+def reader(args):
+    need((READER / "ready").is_file(), "Run course.py setup --reader-only first")
+    binary = str(READER / "bin/agentpkg")
+    if args.cmd == "inspect":
+        extra = ["--lesson", args.lesson] if args.lesson else []
+        if args.include_text:
+            extra.append("--include-text")
+        subprocess.run([binary, "inspect-ridoc", str(args.source.resolve()), *extra], check=True)
+    else:
+        subprocess.run(
+            [binary, "convert-ridoc", str(args.source.resolve()), "-o", str(args.output.resolve())],
+            check=True,
+        )
+        subprocess.run([binary, "profiles", str(args.output.resolve())], check=True)
+
+
+def setup():
+    """Install only the pinned public checkout, outside any application or skill folder."""
+    CACHE.mkdir(exist_ok=True, parents=True)
+    if not DEFAULT.exists():
+        with tempfile.TemporaryDirectory(dir=CACHE) as temp:
+            stage = Path(temp) / "studio"
+            subprocess.run(["git", "init", "--quiet", str(stage)], check=True)
+            subprocess.run(
+                ["git", "fetch", "--quiet", "--depth=1", STUDIO_URL, STUDIO], cwd=stage, check=True
+            )
+            subprocess.run(
+                ["git", "checkout", "--quiet", "--detach", "FETCH_HEAD"], cwd=stage, check=True
+            )
+            need(git(stage, "rev-parse", "HEAD") == STUDIO, "Unexpected Studio revision")
+            stage.rename(DEFAULT)
+    need(
+        not DEFAULT.is_symlink()
+        and git(DEFAULT, "rev-parse", "HEAD") == STUDIO
+        and not git(DEFAULT, "status", "--porcelain", "--untracked-files=no"),
+        "Existing Studio cache differs from the expected source.",
+    )
+    if (
+        not (DEFAULT / ".cache/interactive-visuals/components/echarts.js").is_file()
+        or not (DEFAULT / ".venv/bin/python").exists()
+    ):
+        subprocess.run(["npm", "run", "studio:setup"], cwd=DEFAULT, check=True)
+    print("Studio ready", DEFAULT)
+
+
+def runtime():
+    root = Path(os.environ.get("OPENCLASS_ROOT", DEFAULT)).expanduser().resolve()
+    need(
+        all(
+            (root / x).is_file()
+            for x in (
+                ".venv/bin/python",
+                "apps/api/openclass_core/services/ridoc_v3.py",
+                "packages/studio-ui/src/lib/markdown.ts",
+                "node_modules/esbuild/package.json",
+                ".cache/interactive-visuals/components/echarts.js",
+                "scripts/board-component-preview.mjs",
+            )
+        ),
+        "Run course.py setup once or set OPENCLASS_ROOT to a prepared public OpenClass Studio checkout.",
+    )
+    return root
+
+
+def pick():
+    need(sys.platform == "darwin", "请传入附件的本地路径")
+    script = """set chosen to choose file with prompt "选择教材、练习或答案，可按住 Command 多选" with multiple selections allowed
+set paths to {}
+repeat with x in chosen
+set end of paths to POSIX path of x
+end repeat
+set AppleScript's text item delimiters to ASCII character 30
+return paths as text"""
+    r = subprocess.run(
+        ["/usr/bin/osascript", "-e", script], capture_output=True, text=True, check=False
+    )
+    if r.returncode:
+        raise ValueError("选择已取消" if "-128" in r.stderr else r.stderr)
+    return [Path(x) for x in r.stdout.rstrip("\n").split(chr(30))]
+
+
+def intake(work, files):
+    need(
+        not (work / "sources.json").exists(), "已有资料清单，续做请用 status。新批次使用新的工作目录。"
+    )
+    sources, seen = {}, set()
+    for raw in files:
+        path = raw.expanduser().resolve(strict=True)
+        need(path.is_file(), f"Expected a selected file: {path}")
+        h = filehash(path)
+        if h in seen:
+            print(f"跳过内容完全相同的副本 {path.name}", file=sys.stderr)
+            continue
+        seen.add(h)
+        sid = f"s{len(sources) + 1}"
+        d = {"path": str(path), "title": path.name, "sha256": h, "bytes": path.stat().st_size}
+        if path.suffix.lower() == ".pdf":
+            import pypdfium2 as pdf
+
+            with pdf.PdfDocument(path) as doc:
+                d["pages"] = len(doc)
+                d["outline"] = []
+                for entry in doc.get_toc():
+                    dest = entry.get_dest()
+                    index = dest.get_index() if dest is not None else None
+                    page = index + 1 if index is not None and 0 <= index < len(doc) else -1
+                    d["outline"].append([entry.level + 1, entry.get_title(), page])
+        sources[sid] = d
+    need(sources, "请传入教材")
+    save(
+        work / "sources.json",
+        {
+            "batch": uuid.uuid4().hex,
+            "created_at": datetime.now(timezone.utc).isoformat(),
+            "files": sources,
+        },
+    )
+    (work / "lessons").mkdir(exist_ok=True)
+    return {
+        k: {
+            **{a: b for a, b in v.items() if a not in ("outline", "path")},
+            "bookmarks": len(v.get("outline", [])),
+        }
+        for k, v in sources.items()
+    }
+
+
+def verify(src):
+    p = Path(src["path"])
+    need(p.is_file() and filehash(p) == src["sha256"], f"原件缺失或已变化 {src['title']}")
+    return p
+
+
+def pages(work, sid, numbers, scale):
+    import pypdfium2 as pdf
+
+    src = parse(work / "sources.json")["files"][sid]
+    need(ID.fullmatch(sid) and "pages" in src and 0.5 <= scale <= 5, "Expected PDF and scale 0.5–5")
+    out = work / "pages" / sid
+    out.mkdir(parents=True, exist_ok=True)
+    result = []
+    with pdf.PdfDocument(verify(src)) as doc:
+        for n in dict.fromkeys(numbers):
+            need(1 <= n <= len(doc), f"PDF page {n} out of range")
+            page = doc[n - 1]
+            base = out / str(n)
+            page.render(scale=scale).to_pil().save(str(base) + ".png")
+            text = page.get_textpage().get_text_bounded()
+            page.close()
+            base.with_suffix(".txt").write_text(text, encoding="utf-8")
+            result.append({"page": n, "image": str(base) + ".png", "text_chars": len(text)})
+    return result
+
+
+def labels(values, context):
+    need(
+        isinstance(values, list)
+        and all(nonempty(v) for v in values)
+        and len(values) == len(set(values)),
+        f"{context} 应为无重复字符串数组",
+    )
+    return set(values)
+
+
+def tasks(work):
+    inventory, plan = parse(work / "sources.json"), parse(work / "plan.json")
+    need(
+        nonempty(plan["title"]) and nonempty(plan["brief"]) and plan["lessons"],
+        "请填写课程名、需求和课次",
+    )
+    by_id = {}
+    checked = set()
+    for order, row in enumerate(plan["lessons"], 1):
+        key = row["id"]
+        need(
+            ID.fullmatch(key) and key.casefold() not in by_id and nonempty(row["title"]),
+            "课次 ID 无效或重复",
+        )
+        need(row["sources"], key + " 缺来源")
+        need(labels(row["items"], key), key + " 缺待覆盖的知识点或题号")
+        refs = []
+        for ref in row["sources"]:
+            sid = ref["id"]
+            src = inventory["files"][sid]
+            if sid not in checked:
+                verify(src)
+                checked.add(sid)
+            need(nonempty(ref.get("loc")) or ref.get("pages"), key + " 缺页或段落位置")
+            if "pages" in src:
+                nums = ref["pages"]
+                need(
+                    isinstance(nums, list)
+                    and nums
+                    and all(type(n) is int and 1 <= n <= src["pages"] for n in nums)
+                    and len(set(nums)) == len(nums),
+                    key + " PDF 页码错误",
+                )
+            else:
+                need("pages" not in ref and nonempty(ref["loc"]), key + " 非 PDF 用 loc 定位")
+            refs.append({**ref, "title": src["title"], "sha256": src["sha256"]})
+        task = {**row, "sources": refs, "brief": plan["brief"], "batch": inventory["batch"]}
+        task["task_sha256"] = fingerprint(task)
+        task["order"] = order
+        by_id[key.casefold()] = task
+    return inventory, plan, list(by_id.values())
+
+
+def check_text(s):
+    need(nonempty(s), "正文或问答为空")
+    clean = re.sub(r"(?ms)^~~~.*?^~~~[ \t]*$|^\x60{3}.*?^\x60{3}[ \t]*$|\x60[^\x60\n]*\x60", "", s)
+    need(
+        not re.search(
+            r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]|</?[A-Za-z][\w-]*(?:\s[^<>]*?)?/?>|!\[[^\]]*\]\(", clean
+        ),
+        "正文含控制字符、HTML 或外部图片",
+    )
+    need(
+        not re.search(r"[\t\r\n](?:rac|ext|imes|heta|ight|egin|u|abla|eq|cdot)\b", clean),
+        "疑似 JSON 转义损坏，核对原式并用 JSON 序列化器写入",
+    )
+
+
+def validate(draft, task):
+    key = task["id"]
+    need(
+        draft["id"] == key and draft["task_sha256"] == task["task_sha256"],
+        key + " 与当前任务或原件不匹配，请复核变更",
+    )
+    check_text(draft["summary"])
+    used, placed = set(), []
+    need(draft["sections"], key + " 空板书")
+    for i, s in enumerate(draft["sections"], 1):
+        label = f"{key} §{i}"
+        check_text(s["title"])
+        check_text(s["body"])
+        need(
+            "\n" not in s["title"] and not re.search(r"(?m)^#{1,2}\s", s["body"]),
+            label + " 标题由打包器生成",
+        )
+        placed += MARK.findall(s["body"])
+        need("[[visual:" not in MARK.sub("", s["body"]), label + " 无效图位")
+        items = labels(s["items"], label)
+        used.update(items)
+        taught = set()
+        need(s["turns"] and s["turns"][0].get("kind", "explain") == "explain", label + " 缺按序主讲")
+        for turn in s["turns"]:
+            need(turn.get("kind", "explain") in ("explain", "followup"), label + " 问答类型错误")
+            for field in ("ask", "answer"):
+                check_text(turn[field])
+                need("[[visual:" not in turn[field], label + " 对话请直接指图名")
+            q = labels(turn.get("items", []), label)
+            need(q <= items, f"{label} 讲解引用了本段之外的条目 {q - items}")
+            if turn.get("kind", "explain") == "explain":
+                taught.update(q)
+        need(items == taught, f"{label} 未主讲 {items - taught}")
+    need(set(task["items"]) == used, f"{key} 板书与原件清单差异 {used ^ set(task['items'])}")
+    need(
+        len(placed) == len(set(placed)) and set(placed) == set(draft.get("visuals", {})),
+        key + " 图位缺失、重复或有未用资源",
+    )
+    for field in ("ask", "answer"):
+        check_text(draft["closing"][field])
+        need("[[visual:" not in draft["closing"][field], key + " 末轮残留图位")
+
+
+def run(args, root):
+    if args.cmd == "doctor":
+        return {
+            "openclass": str(root),
+            "reader": SPEC if (READER / "ready").is_file() else None,
+            "commit": git(root, "rev-parse", "HEAD"),
+            "python": sys.version.split()[0],
+            "components": (root / ".cache/interactive-visuals/reading-capture.js").exists(),
+            "node": subprocess.check_output(["node", "-v"], text=True).strip(),
+        }
+    work = args.work.resolve()
+    if args.cmd == "intake":
+        return intake(work, args.files + (pick() if args.pick else []))
+    if args.cmd == "pages":
+        return pages(work, args.source, args.numbers, args.scale)
+    inv, plan, rows = tasks(work)
+    if args.cmd == "plan":
+        for t in rows:
+            save(work / "tasks" / (t["id"] + ".json"), t)
+        return {"planned": len(rows), "tasks": str(work / "tasks")}
+    selected = set(getattr(args, "ids", []))
+    need(selected <= {t["id"] for t in rows}, "未知课次")
+    ready, failures = [], {}
+    for task in rows:
+        key = task["id"]
+        if selected and key not in selected:
+            continue
+        f = work / "lessons" / (key + ".json")
+        try:
+            need(f.is_file(), "待撰写")
+            draft = parse(f)
+            validate(draft, task)
+            ready.append((task, draft))
+        except (ValueError, KeyError, IndexError, TypeError, AttributeError) as e:
+            failures[key] = str(e)
+    if args.cmd == "status":
+        return {
+            "planned": len(rows),
+            "structure_ready": [t["id"] for t, d in ready],
+            "remaining": failures,
+        }
+    if failures and args.cmd == "build" and not args.partial:
+        raise ValueError(f"请补齐或使用 --partial 生成进度版 {failures}")
+    need(ready, f"无可打包课次 {failures}")
+    import native
+
+    return native.deliver(root, work, args, inv, plan, ready, failures)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("doctor")
+    setup_cmd = sub.add_parser("setup", help="Install the pinned public reader and Studio tooling")
+    setup_cmd.add_argument(
+        "--reader-only", action="store_true", help="Install just the small Agent Package CLI"
+    )
+    inspect = sub.add_parser("inspect", help="Inspect an existing RIDOC 3.x teaching script")
+    inspect.add_argument("source", type=Path)
+    inspect.add_argument("--lesson")
+    inspect.add_argument("--include-text", action="store_true")
+    convert = sub.add_parser("convert", help="Preserve the RIDOC and create a validated Agent Package")
+    convert.add_argument("source", type=Path)
+    convert.add_argument("output", type=Path)
+    for cmd in ("intake", "pages", "plan", "status", "check", "build"):
+        p = sub.add_parser(cmd)
+        p.add_argument("work", type=Path)
+        if cmd == "intake":
+            p.add_argument("--pick", action="store_true")
+            p.add_argument("files", nargs="*", type=Path)
+        if cmd == "pages":
+            p.add_argument("source")
+            p.add_argument("numbers", nargs="+", type=int)
+            p.add_argument("--scale", type=float, default=2)
+        if cmd == "check":
+            p.add_argument("ids", nargs="*")
+        if cmd == "build":
+            p.add_argument("output", type=Path)
+            p.add_argument("--partial", action="store_true")
+    args = ap.parse_args()
+    if args.cmd == "setup":
+        install_reader()
+        if not args.reader_only:
+            setup()
+        return
+    if args.cmd in ("inspect", "convert"):
+        return reader(args)
+    root = None
+    if args.cmd in ("doctor", "check", "build", "pages") or (
+        args.cmd == "intake" and (args.pick or any(x.suffix.lower() == ".pdf" for x in args.files))
+    ):
+        root = runtime()
+        if Path(sys.prefix).resolve() != (root / ".venv").resolve():
+            os.execv(
+                str(root / ".venv/bin/python"),
+                [str(root / ".venv/bin/python"), "-B", str(Path(__file__).resolve()), *sys.argv[1:]],
+            )
+        sys.path.insert(0, str(root / "apps/api"))
+    print(json.dumps(run(args, root), ensure_ascii=False, indent=2))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (KeyError, ValueError, TypeError, OSError, subprocess.SubprocessError) as exc:
+        print(f"{type(exc).__name__} {exc}", file=sys.stderr)
+        sys.exit(2)
