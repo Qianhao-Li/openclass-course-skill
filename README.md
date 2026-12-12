@@ -4,6 +4,16 @@ Turn selected books, lesson notes and exercises into **editable OpenClass course
 
 选择教材、讲义、练习或答案，告诉 Agent 学习者和目标。它会安排课序，撰写完整板书、逐段问答和难点追问，选择合适的图表与互动，交付能在 [开放课堂](https://open-classes.com/) 打开的课程包。也可以读入已有课程，解释学生会按什么顺序学到哪些内容。
 
+## OpenClass Course desktop plugin
+
+[Qianhao-Li](https://github.com/Qianhao-Li) maintains the skill bundled in the OpenClass Course plugin. The plugin uses local tools to build and reopen RIDOC courses, inspect lesson sequences and convert selected courses to Agent Packages. It requires a desktop environment with local command execution. No OpenClass account is needed to build a course locally.
+
+Use the [plugin privacy notice](PLUGIN-PRIVACY.md) to see what stays on disk, what your host agent may process and how to remove local files. The [MIT license](LICENSE) covers this project's code. Use of the optional OpenClass online service is subject to the [OpenClass terms](https://open-classes.com/terms) and [online privacy policy](https://open-classes.com/privacy).
+
+For help, [open a GitHub issue](https://github.com/Qianhao-Li/openclass-course-skill/issues) with a minimal, anonymized example. Issues are public. Keep student details, credentials and private course files out of reports.
+
+桌面插件使用本地工具生成课程、检查教学顺序并转换交换包。请查看[插件隐私说明](PLUGIN-PRIVACY.md)和[官网服务条款](https://open-classes.com/terms)。[问题反馈](https://github.com/Qianhao-Li/openclass-course-skill/issues)对外公开，请先移除个人信息和私有资料。
+
 ## Install
 
 Choose your client's skill directory. The folder containing `SKILL.md` must be named `openclass-course`. Each installation command below is independent.
@@ -11,13 +21,13 @@ Choose your client's skill directory. The folder containing `SKILL.md` must be n
 **Claude Code**
 
 ```sh
-git clone https://github.com/Qianhao-Li/openclass-course.git ~/.claude/skills/openclass-course
+git clone https://github.com/Qianhao-Li/openclass-course-skill.git ~/.claude/skills/openclass-course
 ```
 
 **Codex**
 
 ```sh
-git clone https://github.com/Qianhao-Li/openclass-course.git ~/.agents/skills/openclass-course
+git clone https://github.com/Qianhao-Li/openclass-course-skill.git ~/.agents/skills/openclass-course
 ```
 
 For another client, install the same folder in its supported skills directory or point the agent to [SKILL.md](SKILL.md). In environments without terminal access, an agent can prepare lesson drafts but cannot build or verify a native file.
