@@ -167,8 +167,9 @@ def visual(root, work, data, vid):
                 "assetId": f"basset_{vid[-12:]}_{digest[:32]}",
                 "kind": "image",
                 "visualId": vid,
-                "sourceTitle": data["credit"],
-                "source": data["credit"],
+                # Private credit notes never bypass the selected section citations.
+                "sourceTitle": "",
+                "source": "",
                 "caption": data["caption"],
                 "originalAlt": data["caption"],
                 "originalSrc": "",
@@ -340,17 +341,8 @@ def add_lesson(archive, lesson, when):
     refs = sorted(lesson.blobs)
     base = {"lesson_id": lid, "branch_name": "main", "created_at": when}
     ids = []
-    sources = [
-        {
-            "title": s["title"],
-            "content_hash": s["sha256"],
-            **({"pdf_pages": s["pages"]} if "pages" in s else {}),
-            **({"location": s["loc"]} if s.get("loc") else {}),
-        }
-        for s in task["sources"]
-    ]
 
-    def meta(nid, initial=False):
+    def meta(nid, initial=False, references=None):
         md = {
             "node_provenance": {
                 "method": "initial" if initial else "ai",
@@ -364,7 +356,9 @@ def add_lesson(archive, lesson, when):
             }
         }
         if not initial:
-            md.update(authoring_mode="external_authored", source_references=sources)
+            md["authoring_mode"] = "external_authored"
+            if references:
+                md["source_references"] = references
         return md
 
     def append(node):
@@ -397,7 +391,7 @@ def add_lesson(archive, lesson, when):
             resource_refs=refs,
             before_document_ref=before,
             after_document_ref=after,
-            decision_metadata=meta(change),
+            decision_metadata=meta(change, references=draft["_references"]),
             document_action={
                 "version": 1,
                 "scope": "document",
@@ -411,7 +405,7 @@ def add_lesson(archive, lesson, when):
     for i, (index, t) in enumerate(lesson.turns()):
         mid = ident("m", lid, i, t)
         md = {
-            **meta(mid),
+            **meta(mid, references=t["_references"]),
             "dialogue_kind": t.get("kind", "explain"),
             "user_message_origin": "authored_learning_prompt",
             "covered_section_ids": [] if index is None else [str(index + 1)],
@@ -462,6 +456,13 @@ def replay(archive, lessons):
         turns = list(lesson.turns())
         need(len(graph.node_order) == len(turns) + 2, "历史条数错误")
         spans = lesson.ranges()
+        for nid, references in zip(
+            graph.node_order,
+            [[], lesson.draft["_references"], *[t["_references"] for _, t in turns]],
+            strict=True,
+        ):
+            saved = archive.nodes[lid + "/" + nid].decision_metadata
+            need(saved.get("source_references", []) == references, "回放时的出处范围与选择不符")
         for nid, (idx, t) in zip(graph.node_order[2:], turns):
             m = archive.nodes[lid + "/" + nid]
             need(
@@ -686,7 +687,15 @@ def deliver(root, work, args, inv, plan, ready, failures):
         os.environ.get("OPENCLASS_NARROW"),
         *(
             filehash(HERE / f)
-            for f in ("native.py", "chat.cjs", "inspect.cjs", "course.py", "viewer.js", "board.py")
+            for f in (
+                "native.py",
+                "chat.cjs",
+                "inspect.cjs",
+                "course.py",
+                "viewer.js",
+                "board.py",
+                "citations.py",
+            )
         ),
     ]
     if not commit or git(root, "status", "--porcelain", "--untracked-files=no"):
@@ -706,7 +715,6 @@ def deliver(root, work, args, inv, plan, ready, failures):
                 "title": task["title"],
                 "items": len(task["items"]),
                 "sections": len(draft["sections"]),
-                "source_units": task.get("units", []),
                 "package": task.get("package", "all"),
                 "turns": sum(1 for _ in lesson.turns()),
                 "script": ["C0", "C", *["M." + t.get("kind", "explain") for _, t in lesson.turns()]],

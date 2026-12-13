@@ -32,7 +32,7 @@ def get(p):
 
 
 def arrange(w, code=0, **new):
-    put(w / "intent.json", {"brief": "Teach the specified units.", **new})
+    put(w / "intent.json", {"brief": "Teach the specified units.", "source_display": {"mode": "none"}, **new})
     return run("arrange", w, code=code)
 
 
@@ -75,7 +75,7 @@ def test_intent(tmp):
     put(answers, "# Answers\n## Slope\nTwo\n## Origin\nZero")
     w = tmp / "solo"
     run("discover", w, a, "--brief", "All sections")
-    assert run("arrange", w)["lessons"] == 2
+    assert arrange(w)["lessons"] == 2
     rows = get(w / "plan.json")["lessons"]
     assert [r["units"] for r in rows] == [["s1.3"], ["s1.4"]]
     assert "L 3–6" in rows[0]["sources"][0]["loc"]
@@ -136,7 +136,7 @@ def test_unstructured(tmp):
     put(source, "Start from a table. Then recover a rate.")
     w = tmp / "u"
     run("discover", w, source, "--brief", "No advance catalog")
-    assert run("arrange", w, code=3)["status"] == "review_sources"
+    assert arrange(w, 3)["status"] == "review_sources"
     parts = [
         {"title": "Table", "loc": "line 1, first sentence"},
         {"title": "Rate", "loc": "line 1, second sentence"},
@@ -164,7 +164,7 @@ def test_unstructured(tmp):
     run("discover", w, repo, "--brief", "Read the lessons")
     inv = get(w / "sources.json")["files"]["s1"]
     assert ".env" not in inv["members"] and "unrelated.md" not in inv["members"]
-    assert run("arrange", w, code=3)["status"] == "review_sources"
+    assert arrange(w, 3)["status"] == "review_sources"
     assert arrange(w, reviewed=["s1"])["lessons"] == 3
     rows = get(w / "plan.json")["lessons"]
     assert [r["title"].split(" ", 1)[1] for r in rows] == ["Axis", "Rate", "Graph"]
@@ -201,7 +201,7 @@ def test_ebooks(tmp):
         )
     w = tmp / "epub"
     run("discover", w, epub, "--brief", "Whole book")
-    assert run("arrange", w)["lessons"] == 2
+    assert arrange(w)["lessons"] == 2
     assert get(w / "plan.json")["lessons"][1]["sources"][0]["loc"] == "OEBPS/ch.xhtml#b"
     py = Path(run("doctor")["openclass"]) / ".venv/bin/python"
     subprocess.run(
@@ -236,7 +236,7 @@ for name in ('outline','plain','image'):
         w = tmp / (name + "-batch")
         report = run("discover", w, tmp / name, "--brief", "Whole book")
         if name == "image.pdf":
-            assert run("arrange", w, code=3)["status"] == "review_sources"
+            assert arrange(w, 3)["status"] == "review_sources"
             continue
         assert report["sources"]["s1"]["leaves"] == 2
         assert arrange(w, reviewed=["s1"])["lessons"] == 2

@@ -12,6 +12,7 @@ A course can contain teaching dialogue, source titles and references, images, in
 
 - **Local tools.** The bundled scripts run on your computer. They do not automatically upload teaching materials or courses to the maintainer or OpenClass. They do not report separate usage analytics to the maintainer.
 - **Host and model.** The agent handling your request may receive prompts, selected file contents, rendered pages, messages and tool output. Its provider processes these under its own settings, permissions and policies. Local packaging does not guarantee that a host or model runs offline.
+- **Source visibility.** The author chooses which references appear in the new course. The agent keeps the full mapping in the local authoring workspace. Review free text and images before sharing. Existing course copies and prior exports remain unchanged.
 - **Selected repositories.** For a GitHub URL, Git contacts GitHub to fetch the requested repository snapshot. The local working directory retains selected files, the source map and your course choices until removed. Provide a local snapshot to avoid a remote fetch.
 - **Installation.** Setup downloads source code, dependencies and browser components from GitHub, software registries and distribution hosts. Those services receive normal network requests, including the requesting IP address. Installation does not need your course files.
 - **Optional uploads.** If you choose to import, publish or share a course online, the selected service receives the files and account information involved in that action. For OpenClass, see the [privacy policy](https://open-classes.com/privacy) and [terms of service](https://open-classes.com/terms).
@@ -34,6 +35,8 @@ For questions about this notice, use the [project support page](https://github.c
 插件脚本在本机运行，不自动向维护者或 OpenClass 上传教材和课程，也不另行向维护者发送使用统计。宿主和模型提供方可能根据你授予的权限处理输入、附件、选定页面和工具输出，具体遵循相应服务的设置与政策。首次安装会从 GitHub、软件仓库及浏览器分发服务下载依赖，这些服务会收到包括 IP 地址在内的常规网络请求。
 
 提供 GitHub 仓库链接时，Git 会联系 GitHub 读取该项目快照。可直接提供本地副本。选定的项目文件、结构、创作选择和课程映射会留在工作目录。
+
+新课中哪些出处可见由作者选择。完整对照保留在本地制课工作区。分享前请检查正文和图片，旧成品不会随偏好自动更新。
 
 本地资料会保留到你删除或所在存储环境清理为止。清理时请同时检查工作目录和导出文件，依赖缓存单独存放。课程可能包含来源名称、作者信息、对话、图片和交互资源。交换包会保留原课程文件中的历史，分享前请核对隐私和分发权限。
 

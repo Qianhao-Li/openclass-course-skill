@@ -23,3 +23,5 @@ jobs:
         run: python3 tests/smoke.py
       - name: Verify zero-start source planning and ambiguity handling
         run: python3 tests/planning.py
+      - name: Verify source display choices in course files and previews
+        run: python3 tests/citations.py

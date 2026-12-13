@@ -333,6 +333,7 @@ def tasks(work):
                 need("pages" not in ref and nonempty(ref["loc"]), key + " 非 PDF 用 loc 定位")
             refs.append({**ref, "title": src["title"], "sha256": src["sha256"]})
         task = {**row, "sources": refs, "brief": plan["brief"], "batch": inventory["batch"]}
+        task["source_display"] = plan["source_display"]
         task["task_sha256"] = fingerprint(task)
         task["order"] = order
         by_id[key.casefold()] = task
@@ -418,7 +419,10 @@ def run(args, root):
         inventory = parse(work / "sources.json")
         index = scan(work, inventory)
         if not (work / "intent.json").exists():
-            save(work / "intent.json", {"brief": inventory.get("brief", ""), "roles": {}})
+            save(
+                work / "intent.json",
+                {"brief": inventory.get("brief", ""), "roles": {}, "source_display": None},
+            )
         if args.cmd == "discover":
             save(
                 work / "planning.json",
@@ -430,7 +434,7 @@ def run(args, root):
         return {
             "sources": index,
             "structure": str(work / "structure.json"),
-            "next": "Review source nodes and request. Resolve intent, then run arrange.",
+            "next": "Review the materials. Confirm course structure and source visibility with the author, then run arrange.",
         }
     if args.cmd == "arrange":
         from planning import arrange
@@ -454,7 +458,17 @@ def run(args, root):
         state = parse(work / "planning.json")
         if state.get("status") != "ready":
             return state
+    from citations import question, render, review_text
+
+    # Legacy hand-authored plans and saved batches also need the author's choice.
+    if (work / "plan.json").is_file():
+        current = parse(work / "plan.json")
+        prompt = question(current.get("source_display"), parse(work / "sources.json")["files"])
+        if prompt:
+            return {"status": "ask_user", "message": prompt, "questions": [prompt]}
     inv, plan, rows = tasks(work)
+    if plan["source_display"]["mode"] != "all":
+        review_text(plan["title"], plan.get("overview"), *plan.get("packages", {}).values())
     if args.cmd == "plan":
         for t in rows:
             save(work / "tasks" / (t["id"] + ".json"), t)
@@ -471,7 +485,7 @@ def run(args, root):
             need(f.is_file(), "待撰写")
             draft = parse(f)
             validate(draft, task)
-            ready.append((task, draft))
+            ready.append((task, render(task, draft)))
         except (ValueError, KeyError, IndexError, TypeError, AttributeError) as e:
             failures[key] = str(e)
     if args.cmd == "status":

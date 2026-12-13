@@ -54,6 +54,7 @@ page.save()""",
     run("pages", w, "s1", 2, ok=False)
     plan = {
         "title": "Doubling",
+        "source_display": {"mode": "none"},
         "brief": "Teach and practise the same operation.",
         "lessons": [
             {

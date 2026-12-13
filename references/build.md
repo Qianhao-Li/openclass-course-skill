@@ -8,13 +8,13 @@
 
 ## 新批次的课表
 
-按 [从资料到课表](planning.md) 运行 discover，核读实际资料，填写 intent.json，执行 arrange。课表、来源映射、任务摘要和课序由工具生成。用户无需填表。下文给出一个假定首课 ID 为 a01 的课稿例子，换成实际任务 ID 和内容。单独制作多本书时，输出目录的分包/ 下每本有独立总包，公共课程目录列明对应关系。
+按 [从资料到课表](planning.md) 运行 discover，核读实际资料，按[出处选择与示例](citations.md)确认学生可见范围，填写 intent.json 的 source_display，执行 arrange。课表、来源映射、任务摘要和课序由工具生成。用户无需填表。下文给出一个假定首课 ID 为 a01 的课稿例子，换成实际任务 ID 和内容。单独制作多本书时，输出目录的分包/ 下每本有独立总包，公共课程目录列明对应关系。
 
-PDF 按从 1 开始的物理页读取。示例命令为 python3 "$C" pages "$W" s1 3 4 --scale 2，图像和原生文本层在 pages/s1/。工作目录含路径和资料，勿公开。用 status 查看待办。旧版已经有 sources.json 和手工 plan.json 的工作目录，仍可用 plan 生成 tasks/。
+PDF 按从 1 开始的物理页读取。示例命令为 python3 "$C" pages "$W" s1 3 4 --scale 2，图像和原生文本层在 pages/s1/。工作目录含路径和资料，勿公开。用 status 查看待办。旧版已经有 sources.json 和手工 plan.json 的工作目录，先确认出处选择，在手工 plan.json 顶层加入 source_display，再用 plan 生成 tasks/。
 
 ## 课稿结构
 
-每课写 W/lessons/<id>.json。用程序读取任务并拷贝 id、task_sha256，建议 Python 原始字符串配合 json.dumps(...,ensure_ascii=False)，避免手抄哈希及反斜线转义损坏。模型名称可核实时用 model 记录。以下为一课的字段示例。
+每课写 W/lessons/<id>.json。用程序读取任务并拷贝 id、task_sha256，建议 Python 原始字符串配合 json.dumps(...,ensure_ascii=False)，避免手抄哈希及反斜线转义损坏。模型名称可核实时用 model 记录。以下以作者已选择不显示出处为例。全部或部分显示时在对应段或问答中加 [citations](citations.md)。
 
 ```python
 import json
@@ -57,7 +57,7 @@ $$
 
 - 一个 section 对应一个讲解位置，可以有多轮。正文 Markdown 由脚本加二级标题，段内可用三级标题。每段第一轮为主讲，默认 kind 为 explain，主讲的 items 合集须覆盖该段条目，纯引导段可写空数组。followup 用于就地追问。最后 closing 独立成轮。不要用累计总结替代原段主讲。所有段落 items 合集必须与清单一致。
 - 每个 [[visual:名称]] 单独成段，前后空行，只用一次，在 visuals 下提供对应资源。无图可省略 visuals。见 [板书与互动设计](visuals.md)。正文和问答只写 Markdown 和显式公式，避免 HTML、外链图片、图位残留。用 $...$ 或单独成行的 $$ 块。分数明确写 \frac{分子}{分母}，检查 JSON 解码后是否损坏 \frac、\text、\nu 等命令。代码放在代码块里。
-- 保留来源定位，关键图表和引用可另写简明来源说明。不要把个人路径、模型日志、审阅笔记、控制信息和整本原件写进板书。
+- 在作者工作区保留完整来源定位，学生可见出处统一通过 citations 筛选，不要在正文、图注或问答里另写隐藏内容。不要把个人路径、模型日志、审阅笔记、控制信息和整本原件写进板书。
 
 ## 检查和交付
 

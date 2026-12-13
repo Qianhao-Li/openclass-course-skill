@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import re
 from collections import defaultdict
-from pathlib import Path
 
+from citations import question
 from course import ID, fingerprint, labels, need, nonempty, parse, save, verify
 
 MODES = {"separate", "integrate", "primary", "goal", "custom", "paired", "single"}
@@ -70,7 +70,7 @@ def arrange(work, inventory):
         verify(s)
     path = work / "intent.json"
     if not path.exists():
-        save(path, {"brief": inventory.get("brief", ""), "roles": {}})
+        save(path, {"brief": inventory.get("brief", ""), "roles": {}, "source_display": None})
     decision = parse(path)
     brief = decision.get("brief")
     declared = decision.get("roles", {})
@@ -83,20 +83,31 @@ def arrange(work, inventory):
     roles = {sid: declared.get(sid, "main") for sid in sources}
     mains = [sid for sid, role in roles.items() if role == "main"]
     mode = decision.get("mode")
-    if decision.get("questions"):
-        return pending(work, "ask_user", "只询问尚未明确的创作选择。", questions=decision["questions"])
+    questions = decision.get("questions", [])
+    need(
+        isinstance(questions, list) and all(nonempty(q) for q in questions),
+        "questions 应为具体问题数组",
+    )
+    questions = questions.copy()
     if not nonempty(brief):
-        return pending(work, "ask_user", "希望谁通过这些资料学会什么？需要整套课程，还是只学指定部分？")
+        questions.append("希望谁通过这些资料学会什么？需要整套课程，还是只学指定部分？")
     if mode is None:
-        if len(mains) > 1:
-            return pending(
-                work,
-                "ask_user",
-                "这些资料要分别制作课程、融合为一套，还是以其中一份为主、其他作补充？",
-                materials={k: sources[k]["title"] for k in mains},
-            )
+        if len(mains) > 1 and not decision.get("questions"):
+            questions.append("这些资料要分别制作课程、融合为一套，还是以其中一份为主、其他作补充？")
         mode = "single" if len(sources) == 1 else "paired"
     need(mode in MODES, "Unknown planning mode")
+    display = decision.get("source_display")
+    prompt = question(display, sources)
+    if prompt:
+        questions.append(prompt)
+    if questions:
+        return pending(
+            work,
+            "ask_user",
+            "请在对话中确认以下选择，收到明确答复后继续。",
+            questions=list(dict.fromkeys(questions)),
+            materials={k: sources[k]["title"] for k in mains},
+        )
     if not mains or (len(mains) != 1 and mode in {"primary", "single", "paired"}):
         return pending(work, "ask_user", "请明确以哪份资料为主，其他资料用于练习、答案核对还是补充？")
     if len(sources) > 1 and mode == "single":
@@ -225,7 +236,7 @@ def arrange(work, inventory):
                 "分别制课不能混合不同主教材",
             )
             groups[package] = decision.get("titles", {}).get(
-                package, Path(sources[package]["title"]).stem
+                package, "课程 " + str(mains.index(package) + 1)
             )
             need(nonempty(groups[package]), "缺少分包标题")
         else:
@@ -275,11 +286,15 @@ def arrange(work, inventory):
             "Agent 请关联适用的答案和补充材料，或记录未用范围及理由。",
             units=unused,
         )
-    title = decision.get("title") or (
-        "课程合集" if len(mains) > 1 else Path(sources[mains[0]]["title"]).stem
-    )
+    fallback_title = "课程合集" if len(mains) > 1 else "课程"
+    if len(result) == 1:
+        fallback_title = re.sub(r"^\d+\s+", "", result[0]["title"])
+    title = decision.get("title") or fallback_title
+    for rule in display.get("rules", []):
+        need(set(rule.get("lessons", [])) <= {x["id"] for x in result}, "出处范围含未知课次")
     plan = {
         "title": title,
+        "source_display": display,
         "brief": brief,
         "overview": decision.get("overview", ""),
         "mode": mode,
@@ -292,6 +307,7 @@ def arrange(work, inventory):
         work / "course-map.json",
         {
             "mode": mode,
+            "source_display": display,
             "packages": groups,
             "scope_reason": decision.get("scope_reason", ""),
             "lessons": [
@@ -311,6 +327,7 @@ def arrange(work, inventory):
     save(work / "plan.json", plan)
     info = {
         "status": "ready",
+        "source_display": display,
         "mode": mode,
         "plan": fingerprint(plan),
         "lessons": len(result),
