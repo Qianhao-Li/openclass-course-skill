@@ -21,3 +21,5 @@ jobs:
         run: python3 scripts/course.py setup
       - name: Build and reopen a synthetic course
         run: python3 tests/smoke.py
+      - name: Verify zero-start source planning and ambiguity handling
+        run: python3 tests/planning.py

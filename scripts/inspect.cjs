@@ -104,6 +104,8 @@ async function test(browser, width) {
         feedback.forEach((v, i) =>
           assert(
             v.includes(pass ? "✓" : "✗") &&
+              (pass || /正确答案是|correct answer is|bonne réponse est/.test(v)) &&
+              v.replace(/\s/g, "").includes(quiz[i].choices[quiz[i].answer].replace(/\s/g, "")) &&
               v
                 .replace(/\s/g, "")
                 .includes(quiz[i].explanation.replace(/\s/g, "")),

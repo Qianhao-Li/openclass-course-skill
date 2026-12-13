@@ -574,7 +574,18 @@ img{{max-width:100%;height:auto}}figure{{margin:1.4em 0}}figcaption{{font-size:.
 table{{border-collapse:collapse;display:block;overflow:auto}}td p,th p{{margin:0}}.openclass-visual-print{{display:none}}@media print{{iframe{{display:none}}.openclass-visual-print{{display:block}}}}th,td{{border:1px solid #d4dfe1;padding:.36em .8em}}th{{background:#eef5f4}}
 details{{padding:12px 0;border-bottom:1px solid #dce5e4}}summary{{color:#075f59;cursor:pointer;font-weight:550}}
 summary p{{display:inline}}.katex{{font-size:1.09em}}blockquote{{margin:1em 0;padding:.1em 1em;background:#eef7f6;border-left:3px solid #278073}}
-</style><main><header>OpenClass　/　课节预览</header><h1>{title}</h1>{board}<h2>逐段讲解与追问</h2>{turns}</main>
+</style><script>
+window.addEventListener("message", event => {{
+  const data = event.data;
+  if (data?.type !== "layout" || !Number.isFinite(data.height)) return;
+  for (const frame of document.querySelectorAll("iframe[sandbox]")) {{
+    if (frame.contentWindow === event.source) {{
+      frame.style.height = Math.max(100, Math.min(3600, Math.ceil(data.height) + 4)) + "px";
+      break;
+    }}
+  }}
+}});
+</script><main><header>OpenClass　/　课节预览</header><h1>{title}</h1>{board}<h2>逐段讲解与追问</h2>{turns}</main>
 {script}<script>for(const el of document.querySelectorAll('[data-type="inline-math"],[data-type="block-math"]')){{
 katex.render(el.dataset.latex,el,{{displayMode:el.dataset.type==="block-math",throwOnError:true,trust:false,strict:"ignore"}})}}</script></html>""",
         encoding="utf-8",
@@ -695,6 +706,8 @@ def deliver(root, work, args, inv, plan, ready, failures):
                 "title": task["title"],
                 "items": len(task["items"]),
                 "sections": len(draft["sections"]),
+                "source_units": task.get("units", []),
+                "package": task.get("package", "all"),
                 "turns": sum(1 for _ in lesson.turns()),
                 "script": ["C0", "C", *["M." + t.get("kind", "explain") for _, t in lesson.turns()]],
                 "followups": sum(t.get("kind") == "followup" for _, t in lesson.turns()),
@@ -743,21 +756,45 @@ def deliver(root, work, args, inv, plan, ready, failures):
             shutil.copyfile(file, stage / row["file"])
             need(filehash(stage / row["file"]) == row["sha256"], "单课复制失败")
         volumes = []
-        delivery_part(
-            stage,
-            Path(intermediate),
-            lessons,
-            ns,
-            title,
-            inv["created_at"],
-            volumes,
-            plan.get("overview", ""),
-        )
+        if plan.get("mode") == "separate":
+            for group, group_title in plan["packages"].items():
+                group_lessons = [ls for ls in lessons if ls.task["package"] == group]
+                if not group_lessons:
+                    continue
+                group_stage = stage / "分包" / group
+                group_stage.mkdir(parents=True)
+                sub = []
+                delivery_part(
+                    group_stage,
+                    Path(intermediate),
+                    group_lessons,
+                    ns + "/" + group,
+                    group_title + ("（进度版）" if failures else ""),
+                    inv["created_at"],
+                    sub,
+                    plan.get("overview", ""),
+                )
+                for volume in sub:
+                    volumes.append(
+                        {**volume, "file": f"分包/{group}/" + volume["file"], "title": group_title}
+                    )
+        else:
+            delivery_part(
+                stage,
+                Path(intermediate),
+                lessons,
+                ns,
+                title,
+                inv["created_at"],
+                volumes,
+                plan.get("overview", ""),
+            )
         save(
             stage / "课程目录.json",
             {
                 "title": title,
                 "reader_commit": commit,
+                "mode": plan.get("mode", "manual"),
                 "packages": volumes,
                 "lessons": details,
                 "remaining": list(failures),
@@ -767,13 +804,16 @@ def deliver(root, work, args, inv, plan, ready, failures):
             title,
             "",
             f"共 {len(lessons)} 课，{sum(d['turns'] for d in details)} 轮预制教学问答。",
-            "登录 https://open-classes.com/ ，在个人仓库选择「上传 .ridoc」，导入下列总包。也可以在本地 OpenClass Studio 导入。",
+            "登录 https://open-classes.com/ ，在个人主页「项目」选择「上传 .ridoc」，导入下列总包。也可以在本地 OpenClass Studio 导入。",
             "总包和逐课文件任选一种，重复导入会产生副本。每一节包含板书与按学习顺序排列的教学问答。",
             "课程格式 https://github.com/Qianhao-Li/agent-package-spec/tree/main/profiles/openclass.lesson",
-            *[v["file"] for v in volumes],
+            *[(v.get("title", "") + "  " + v["file"]).strip() for v in volumes],
             "",
         ]
-        lines += [f"{d['order']:03d}  {d['title']}    {d['turns']} 轮问答" for d in details]
+        lines += [
+            f"{d['order']:03d}  {plan.get('packages', {}).get(d['package'], '')}  {d['title']}    {d['turns']} 轮问答"
+            for d in details
+        ]
         if failures:
             lines += ["", "尚未收录 " + "、".join(failures)]
         (stage / "课程目录.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -793,7 +833,8 @@ def deliver(root, work, args, inv, plan, ready, failures):
             "",
         ]
         for row, ls in zip(details, lessons):
-            guide += [row["title"], ls.draft["summary"]]
+            group_name = plan.get("packages", {}).get(row["package"])
+            guide += [(group_name + " · " if group_name else "") + row["title"], ls.draft["summary"]]
             for i, section in enumerate(ls.draft["sections"], 1):
                 guide.append(f"  {i}. {section['title']}（{len(section['turns'])} 轮讲解与追问）")
             guide += ["  总结 · " + ls.draft["closing"]["ask"], ""]

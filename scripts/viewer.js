@@ -93,9 +93,9 @@ function parameter() {
 }
 function quiz() {
   const words = {
-    zh: ["提交", "重试", "得分"],
-    en: ["Submit", "Retry", "Score"],
-    fr: ["Valider", "Réessayer", "Score"],
+    zh: ["提交", "重试", "得分", "答对了，", "答错了，正确答案是 "],
+    en: ["Submit", "Retry", "Score", "Correct. ", "Incorrect. The correct answer is "],
+    fr: ["Valider", "Réessayer", "Score", "Bonne réponse. ", "Réponse incorrecte. La bonne réponse est "],
   }[data.locale || "zh"];
   if (!words || !data.questions?.length) fail("Empty quiz or unknown locale");
   const questions = data.questions.map((q, i) => {
@@ -139,7 +139,7 @@ function quiz() {
       add(
         group,
         "p",
-        (ok ? "✓ " : "✗ ") + q.choices[q.answer] + " · " + q.explanation,
+        (ok ? "✓ " + words[3] : "✗ " + words[4]) + q.choices[q.answer] + " · " + q.explanation,
         { class: "oc-explanation" },
       );
     }

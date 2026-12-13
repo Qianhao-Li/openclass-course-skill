@@ -6,6 +6,8 @@ Turn selected books, lesson notes and exercises into **editable OpenClass course
 
 ## OpenClass Course desktop plugin
 
+[官网安装与教程 / Install and learn](https://open-classes.com/plugin) · [制课插件 / Desktop plugin](https://github.com/Qianhao-Li/openclass-course-plugin#openclass-course) · [独立 Skill ZIP / Standalone skill](https://github.com/Qianhao-Li/openclass-course-skill/releases/download/v1.1.0/openclass-course.zip)
+
 [Qianhao-Li](https://github.com/Qianhao-Li) maintains the skill bundled in the OpenClass Course plugin. The plugin uses local tools to build and reopen RIDOC courses, inspect lesson sequences and convert selected courses to Agent Packages. It requires a desktop environment with local command execution. No OpenClass account is needed to build a course locally.
 
 Use the [plugin privacy notice](PLUGIN-PRIVACY.md) to see what stays on disk, what your host agent may process and how to remove local files. The [MIT license](LICENSE) covers this project's code. Use of the optional OpenClass online service is subject to the [OpenClass terms](https://open-classes.com/terms) and [online privacy policy](https://open-classes.com/privacy).
@@ -31,6 +33,23 @@ git clone https://github.com/Qianhao-Li/openclass-course-skill.git ~/.agents/ski
 ```
 
 For another client, install the same folder in its supported skills directory or point the agent to [SKILL.md](SKILL.md). In environments without terminal access, an agent can prepare lesson drafts but cannot build or verify a native file.
+
+## 从零开始制作课程 / Start with your materials
+
+提供资料和一句需求即可，无需 OpenClass 账号或预制目录。Agent 先看教材目录和正文、项目 README 与教学文件，再按实际教学小节列出课表。没有教学目录时，Agent 会根据内容和学习目标组织课程。原件目录和课程计划分开保存，每课可追溯至原页或项目文件。
+
+- **整本制作**　“为初学者讲完这本书，每个最小教学小节一课，附上逐步讲解和难点追问。”
+- **分别制作**　“两本书分别做成两套课，保留各自顺序。”
+- **合并或主辅**　“融合两本书，重复概念只讲一次，保留不同解法。”也可以说“以第二本为主，第一本只补例题。”
+- **讲练配套**　“每讲完一节就接同节训练。答案册只用于核对。”
+- **项目学习**　“按这个 GitHub 教学仓库的课程顺序制作全套课。”对软件项目可以指定“沿调用链讲清实现，并用测试验证每一步。”
+- **先看规划**　“只给我课表、预计课数和来源位置，先不写课。”
+
+如果只给了两本独立教材并说“帮我制课”，Agent 会先问是分开、融合还是指定主教材。回答后在同一对话继续。明确的要求直接执行。项目地址使用 HTTPS 仓库根链接或本地目录。首次获取链接需要联网，仅读取授权快照中的支持文件，不运行项目代码。扫描件由 Agent 查看原页，受限或缺失的资料会单列说明。
+
+Attach your files or provide a GitHub repository and say what learners should achieve. No prebuilt syllabus or platform upload is required. The agent checks the original hierarchy, asks about consequential ambiguity, then maps the smallest teachable units to lessons. Ask for separate courses, one integrated course, a primary source with supplements or a custom path. For an outline only, say so explicitly.
+
+[资料分析与规划示例 / Planning examples](references/planning.md)
 
 ## Use the skill
 

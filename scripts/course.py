@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create and inspect portable OpenClass courses. Network only needed for setup."""
+"""Create and inspect portable OpenClass courses. Network needed for setup and selected GitHub sources."""
 
 from __future__ import annotations
 
@@ -179,22 +179,40 @@ return paths as text"""
     return [Path(x) for x in r.stdout.rstrip("\n").split(chr(30))]
 
 
-def intake(work, files):
+def intake(work, files, brief=None):
     need(
         not (work / "sources.json").exists(), "已有资料清单，续做请用 status。新批次使用新的工作目录。"
     )
     sources, seen = {}, set()
     for raw in files:
-        path = raw.expanduser().resolve(strict=True)
-        need(path.is_file(), f"Expected a selected file: {path}")
-        h = filehash(path)
+        import structure
+
+        sid = f"s{len(sources) + 1}"
+        meta = {}
+        if str(raw).startswith("https://"):
+            path, meta = structure.github(
+                str(raw), work, f"repo-{len(sources) + 1}-{fingerprint(str(raw))[:8]}"
+            )
+        else:
+            path = Path(raw).expanduser().resolve(strict=True)
+        need(path.is_file() or path.is_dir(), f"Expected a selected file or directory: {path}")
+        d = (
+            structure.project(path, work)
+            if path.is_dir()
+            else {
+                "path": str(path),
+                "title": path.name,
+                "sha256": filehash(path),
+                "bytes": path.stat().st_size,
+            }
+        )
+        d.update(meta)
+        h = d["sha256"]
         if h in seen:
             print(f"跳过内容完全相同的副本 {path.name}", file=sys.stderr)
             continue
         seen.add(h)
-        sid = f"s{len(sources) + 1}"
-        d = {"path": str(path), "title": path.name, "sha256": h, "bytes": path.stat().st_size}
-        if path.suffix.lower() == ".pdf":
+        if path.is_file() and path.suffix.lower() == ".pdf":
             import pypdfium2 as pdf
 
             with pdf.PdfDocument(path) as doc:
@@ -213,12 +231,13 @@ def intake(work, files):
             "batch": uuid.uuid4().hex,
             "created_at": datetime.now(timezone.utc).isoformat(),
             "files": sources,
+            "brief": brief or "",
         },
     )
     (work / "lessons").mkdir(exist_ok=True)
     return {
         k: {
-            **{a: b for a, b in v.items() if a not in ("outline", "path")},
+            **{a: b for a, b in v.items() if a not in ("outline", "path", "members")},
             "bookmarks": len(v.get("outline", [])),
         }
         for k, v in sources.items()
@@ -227,6 +246,16 @@ def intake(work, files):
 
 def verify(src):
     p = Path(src["path"])
+    if src.get("kind") == "project":
+        from structure import project_digest
+
+        need(
+            p.is_dir()
+            and project_digest(p, Path(src["ignore_batch"]) if src.get("ignore_batch") else None)
+            == src["sha256"],
+            "项目快照已变化，请核对版本并重新整理",
+        )
+        return p
     need(p.is_file() and filehash(p) == src["sha256"], f"原件缺失或已变化 {src['title']}")
     return p
 
@@ -263,7 +292,12 @@ def labels(values, context):
 
 
 def tasks(work):
+    from planning import guard
+
+    if (work / "structure.json").exists() and not (work / "plan.json").is_file():
+        raise ValueError("先核对 structure.json、处理 planning.json 中的问题并运行 arrange。")
     inventory, plan = parse(work / "sources.json"), parse(work / "plan.json")
+    guard(work, plan)
     need(
         nonempty(plan["title"]) and nonempty(plan["brief"]) and plan["lessons"],
         "请填写课程名、需求和课次",
@@ -374,10 +408,52 @@ def run(args, root):
             "node": subprocess.check_output(["node", "-v"], text=True).strip(),
         }
     work = args.work.resolve()
-    if args.cmd == "intake":
-        return intake(work, args.files + (pick() if args.pick else []))
+    if args.cmd in ("intake", "discover"):
+        files = intake(work, args.files + (pick() if args.pick else []), args.brief)
+        if args.cmd == "intake":
+            return files
+    if args.cmd in ("discover", "scan"):
+        from structure import scan
+
+        inventory = parse(work / "sources.json")
+        index = scan(work, inventory)
+        if not (work / "intent.json").exists():
+            save(work / "intent.json", {"brief": inventory.get("brief", ""), "roles": {}})
+        if args.cmd == "discover":
+            save(
+                work / "planning.json",
+                {
+                    "status": "review_sources",
+                    "message": "Read sources and resolve intent before authoring.",
+                },
+            )
+        return {
+            "sources": index,
+            "structure": str(work / "structure.json"),
+            "next": "Review source nodes and request. Resolve intent, then run arrange.",
+        }
+    if args.cmd == "arrange":
+        from planning import arrange
+
+        inventory = parse(work / "sources.json")
+        save(work / "planning.json", {"status": "review_sources", "message": "Planning pending"})
+        info = arrange(work, inventory)
+        if info["status"] != "ready":
+            return info
+        _, _, rows = tasks(work)
+        for row in rows:
+            save(work / "tasks" / (row["id"] + ".json"), row)
+        return {**info, "tasks": str(work / "tasks")}
     if args.cmd == "pages":
         return pages(work, args.source, args.numbers, args.scale)
+    if (
+        args.cmd == "status"
+        and (work / "structure.json").is_file()
+        and (work / "planning.json").is_file()
+    ):
+        state = parse(work / "planning.json")
+        if state.get("status") != "ready":
+            return state
     inv, plan, rows = tasks(work)
     if args.cmd == "plan":
         for t in rows:
@@ -427,12 +503,13 @@ def main():
     convert = sub.add_parser("convert", help="Preserve the RIDOC and create a validated Agent Package")
     convert.add_argument("source", type=Path)
     convert.add_argument("output", type=Path)
-    for cmd in ("intake", "pages", "plan", "status", "check", "build"):
+    for cmd in ("intake", "discover", "scan", "arrange", "pages", "plan", "status", "check", "build"):
         p = sub.add_parser(cmd)
         p.add_argument("work", type=Path)
-        if cmd == "intake":
+        if cmd in ("intake", "discover"):
             p.add_argument("--pick", action="store_true")
-            p.add_argument("files", nargs="*", type=Path)
+            p.add_argument("files", nargs="*")
+            p.add_argument("--brief", help="User request in its original language")
         if cmd == "pages":
             p.add_argument("source")
             p.add_argument("numbers", nargs="+", type=int)
@@ -451,8 +528,16 @@ def main():
     if args.cmd in ("inspect", "convert"):
         return reader(args)
     root = None
-    if args.cmd in ("doctor", "check", "build", "pages") or (
-        args.cmd == "intake" and (args.pick or any(x.suffix.lower() == ".pdf" for x in args.files))
+    if (
+        args.cmd in ("doctor", "check", "build", "pages")
+        or (
+            args.cmd in ("intake", "discover")
+            and (args.pick or any(Path(x).suffix.lower() == ".pdf" for x in args.files))
+        )
+        or (
+            args.cmd == "scan"
+            and any("pages" in s for s in parse(args.work / "sources.json")["files"].values())
+        )
     ):
         root = runtime()
         if Path(sys.prefix).resolve() != (root / ".venv").resolve():
@@ -461,12 +546,26 @@ def main():
                 [str(root / ".venv/bin/python"), "-B", str(Path(__file__).resolve()), *sys.argv[1:]],
             )
         sys.path.insert(0, str(root / "apps/api"))
-    print(json.dumps(run(args, root), ensure_ascii=False, indent=2))
+    result = run(args, root)
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    if isinstance(result, dict) and result.get("status") in {
+        "ask_user",
+        "review_sources",
+        "design_course",
+    }:
+        raise SystemExit(3)
 
 
 if __name__ == "__main__":
     try:
         main()
-    except (KeyError, ValueError, TypeError, OSError, subprocess.SubprocessError) as exc:
+    except (
+        KeyError,
+        ValueError,
+        TypeError,
+        AttributeError,
+        OSError,
+        subprocess.SubprocessError,
+    ) as exc:
         print(f"{type(exc).__name__} {exc}", file=sys.stderr)
         sys.exit(2)
