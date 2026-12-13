@@ -106,27 +106,26 @@ def draft(t):
                         part="q3",
                     )
                 ],
-                turns=[
+                lecture=dict(
+                    text="借出比例是 75%。用借出的 15 本除以总数 20 本，表示借出的书在全部图书中占的份额。",
+                    items=t["items"],
+                    citations=[
+                        dict(
+                            ref=2,
+                            kind="answer",
+                            title="配套答案册",
+                            page=12,
+                            pdf_pages=[2],
+                            location="答案 3",
+                            part="q3",
+                        )
+                    ],
+                ),
+                followups=[
                     dict(
-                        ask="这道题的结果是多少？",
-                        answer="借出比例是 75%。",
-                        items=t["items"],
-                        citations=[
-                            dict(
-                                ref=2,
-                                kind="answer",
-                                title="配套答案册",
-                                page=12,
-                                pdf_pages=[2],
-                                location="答案 3",
-                                part="q3",
-                            )
-                        ],
-                    ),
-                    dict(
+                        basis="除以总数",
                         ask="怎么判断用哪个数作分母？",
                         answer="20 本是全部图书。用 15 除以 20 得到 0.75，换算成百分数就是 75%。",
-                        kind="followup",
                         citations=[
                             dict(
                                 ref=2,
@@ -142,7 +141,7 @@ def draft(t):
                 ],
             )
         ],
-        closing=dict(ask="求占比时先找什么？", answer="先找整体，再用部分除以整体。"),
+        closing=dict(text="先找整体，再用部分除以整体。"),
     )
 
 
@@ -207,8 +206,8 @@ def test_visibility(tmp):
             put(path, bad)
             assert lesson in run("status", w)["remaining"]
             bad = draft(t)
-            bad["sections"][0]["turns"][0].pop("citations")
-            bad["sections"][0]["turns"][1].pop("citations")
+            bad["sections"][0]["lecture"].pop("citations")
+            bad["sections"][0]["followups"][0].pop("citations")
             put(path, bad)
             assert lesson in run("status", w)["remaining"]
         if label == "none":
@@ -219,7 +218,7 @@ def test_visibility(tmp):
             }
         if label == "none":
             pasted = draft(t)
-            pasted["sections"][0]["turns"][0]["answer"] += "\n\n答案出处 · 《配套答案册》第 12 页"
+            pasted["sections"][0]["lecture"]["text"] += "\n\n答案出处 · 《配套答案册》第 12 页"
             put(path, pasted)
             assert lesson in run("status", w)["remaining"]
         put(path, d)
@@ -266,7 +265,7 @@ def test_visibility(tmp):
     arrange(w, **request, source_display=policy)
     task = get(w / "tasks" / (lesson + ".json"))
     d = draft(task)
-    del d["sections"][0]["turns"][0]["citations"][0]["page"]
+    del d["sections"][0]["lecture"]["citations"][0]["page"]
     put(path, d)
     run("check", w)
     text = (w / "checks" / lesson / "preview.html").read_text()

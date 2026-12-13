@@ -180,6 +180,8 @@ return paths as text"""
 
 
 def intake(work, files, brief=None):
+    from teaching import STYLE
+
     need(
         not (work / "sources.json").exists(), "已有资料清单，续做请用 status。新批次使用新的工作目录。"
     )
@@ -229,6 +231,7 @@ def intake(work, files, brief=None):
         work / "sources.json",
         {
             "batch": uuid.uuid4().hex,
+            "teaching_style": STYLE,
             "created_at": datetime.now(timezone.utc).isoformat(),
             "files": sources,
             "brief": brief or "",
@@ -334,6 +337,8 @@ def tasks(work):
             refs.append({**ref, "title": src["title"], "sha256": src["sha256"]})
         task = {**row, "sources": refs, "brief": plan["brief"], "batch": inventory["batch"]}
         task["source_display"] = plan["source_display"]
+        if style := inventory.get("teaching_style") or plan.get("teaching_style"):
+            task["teaching_style"] = style
         task["task_sha256"] = fingerprint(task)
         task["order"] = order
         by_id[key.casefold()] = task
@@ -459,6 +464,7 @@ def run(args, root):
         if state.get("status") != "ready":
             return state
     from citations import question, render, review_text
+    from teaching import compile_draft
 
     # Legacy hand-authored plans and saved batches also need the author's choice.
     if (work / "plan.json").is_file():
@@ -483,7 +489,7 @@ def run(args, root):
         f = work / "lessons" / (key + ".json")
         try:
             need(f.is_file(), "待撰写")
-            draft = parse(f)
+            draft = compile_draft(parse(f), task)
             validate(draft, task)
             ready.append((task, render(task, draft)))
         except (ValueError, KeyError, IndexError, TypeError, AttributeError) as e:

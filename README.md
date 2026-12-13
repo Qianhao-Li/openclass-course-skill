@@ -2,11 +2,11 @@
 
 Turn selected books, lesson notes and exercises into **editable OpenClass courses**. This [Agent Skill](https://agentskills.io/specification) also reads the teaching sequence of an existing RIDOC file. Use it with Claude Code, Codex or another agent that can read instructions, access the selected files and run local commands.
 
-选择教材、讲义、练习或答案，告诉 Agent 学习者和目标。它会安排课序，撰写完整板书、逐段问答和难点追问，选择合适的图表与互动，交付能在 [开放课堂](https://open-classes.com/) 打开的课程包。也可以读入已有课程，解释学生会按什么顺序学到哪些内容。
+选择教材、讲义、练习或答案，告诉 Agent 学习者和目标。它会安排课序，撰写完整板书、逐项主讲和难点追问，选择合适的图表与互动，交付能在 [开放课堂](https://open-classes.com/) 打开的课程包。也可以读入已有课程，解释学生会按什么顺序学到哪些内容。
 
 ## OpenClass Course desktop plugin
 
-[官网安装与教程 / Install and learn](https://open-classes.com/plugin) · [制课插件 / Desktop plugin](https://github.com/Qianhao-Li/openclass-course-plugin#openclass-course) · [独立 Skill ZIP / Standalone skill](https://github.com/Qianhao-Li/openclass-course-skill/releases/download/v1.2.0/openclass-course.zip)
+[官网安装与教程 / Install and learn](https://open-classes.com/plugin) · [制课插件 / Desktop plugin](https://github.com/Qianhao-Li/openclass-course-plugin#openclass-course) · [独立 Skill ZIP / Standalone skill](https://github.com/Qianhao-Li/openclass-course-skill/releases/download/v1.3.0/openclass-course.zip)
 
 [Qianhao-Li](https://github.com/Qianhao-Li) maintains the skill bundled in the OpenClass Course plugin. The plugin uses local tools to build and reopen RIDOC courses, inspect lesson sequences and convert selected courses to Agent Packages. It requires a desktop environment with local command execution. No OpenClass account is needed to build a course locally.
 
@@ -48,6 +48,16 @@ For another client, install the same folder in its supported skills directory or
 如果只给了两本独立教材并说“帮我制课”，Agent 会先问是分开、融合还是指定主教材。回答后在同一对话继续。已确认编排和出处后即可批量制作。项目地址使用 HTTPS 仓库根链接或本地目录。首次获取链接需要联网，仅读取授权快照中的支持文件，不运行项目代码。扫描件由 Agent 查看原页，受限或缺失的资料会单列说明。
 
 Attach your files or provide a GitHub repository and say what learners should achieve. No prebuilt syllabus or platform upload is required. The agent checks the original hierarchy, asks about consequential ambiguity, then maps the smallest teachable units to lessons. Ask for separate courses, one integrated course, a primary source with supplements or a custom path. For an outline only, say so explicitly.
+
+### 先讲后问 / Teach first, then follow up
+
+新课按板书从上到下逐项讲解。老师先把当前一步讲清，再由预设学生针对误解、推理、边界或应用提出问题，老师随即解答。需要时连续追问，简单项可以直接往下讲，末尾由老师归纳全课。主讲不需要学生先发问。原有课包保持原样。
+
+> 按板书顺序教我这节课。先讲清每一步，遇到容易误解的地方，让学生提出具体疑问，再用例子或反例解答。
+
+The teacher opens each board section. A student may then ask one or more targeted questions about the reasoning, an assumption or a counterexample. Each is answered before the next section. A recap ends the lesson. Existing courses retain their original exchanges.
+
+[讲课顺序与课稿示例 / Teaching guide](references/teaching.md)
 
 ### 出处由创作者决定 / Choose which sources learners see
 

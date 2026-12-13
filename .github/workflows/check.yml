@@ -25,3 +25,5 @@ jobs:
         run: python3 tests/planning.py
       - name: Verify source display choices in course files and previews
         run: python3 tests/citations.py
+      - name: Check board-ordered teaching, grounded follow-ups and recap
+        run: python3 tests/teaching.py

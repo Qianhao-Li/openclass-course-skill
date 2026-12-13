@@ -1,4 +1,4 @@
 interface:
   display_name: "OpenClass 课程制作"
-  short_description: "从教材或 GitHub 项目梳理目录，按创作意图分课并生成互动课程"
-  default_prompt: "用 $openclass-course 从我提供的资料开始，先梳理结构，向我确认内容出处的显示范围和其他未明确的需求，再按最小教学单元制作完整课程。"
+  short_description: "从教材或 GitHub 项目梳理目录，按板书顺序先讲后问并制作互动课程"
+  default_prompt: "用 $openclass-course 从我提供的资料开始，先梳理结构，向我确认内容出处的显示范围和其他未明确的需求，再逐项主讲，穿插有价值的学生追问与解答。"

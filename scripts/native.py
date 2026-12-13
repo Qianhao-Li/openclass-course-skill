@@ -18,6 +18,7 @@ from copy import deepcopy
 from dataclasses import dataclass
 from pathlib import Path
 
+import teaching
 from board import anchor, build_component
 from course import HERE, MARK, filehash, fingerprint, git, need, nonempty, parse, save
 from openclass_core.services import ridoc_v3 as r
@@ -423,7 +424,7 @@ def add_lesson(archive, lesson, when):
                 parent_ids=[ids[-1]],
                 user_message=t["ask"],
                 assistant_message=t["answer"],
-                assistant_source="external_authored",
+                assistant_source=teaching.source(draft, t),
                 document_ref=after,
                 resource_refs=refs,
                 decision_metadata=md,
@@ -468,6 +469,13 @@ def replay(archive, lessons):
             need(
                 (m.user_message, m.assistant_message) == (t["ask"].strip(), t["answer"].strip()),
                 "问答不一致",
+            )
+            need(
+                m.assistant_source == teaching.source(lesson.draft, t)
+                and m.decision_metadata.get("dialogue_kind") == t.get("kind", "explain")
+                and m.decision_metadata.get("covered_section_ids") == ([] if idx is None else [str(idx + 1)])
+                and m.decision_metadata.get("user_message_origin") == "authored_learning_prompt",
+                "讲解、追问或总结与板书顺序不符",
             )
             if idx is not None:
                 need(
@@ -543,7 +551,7 @@ def package(path, lessons, namespace, title, when, single=False, overview=""):
     return restored
 
 
-def preview(path, archive, doc, chat):
+def preview(path, archive, doc, chat, lesson):
     def add_image(match):
         record, raw = read_embedded_board_asset(archive, match[1], OWNER)
         return (
@@ -553,16 +561,27 @@ def preview(path, archive, doc, chat):
 
     content = re.sub(r'<section\b[^>]*data-board-asset-id="([^"]+)"[^>]*>', add_image, doc.content_html)
     board = embed_visuals(content, doc, archive)
-    turns = "".join(
-        f"<details><summary>{chat[i]['html']}</summary>{chat[i + 1]['html']}</details>"
-        for i in range(0, len(chat), 2)
-    )
+    lead_first = lesson.draft.get("_lecture_first")
+    lang = teaching.language(lesson.draft) if lead_first else "zh"
+    heading, follow_label, _ = teaching.LABELS[lang]
+    parts = []
+    for i, (_, turn) in enumerate(lesson.turns()):
+        prompt, answer = chat[i * 2]["html"], chat[i * 2 + 1]["html"]
+        if lead_first and turn["kind"] != "followup":
+            parts.append(
+                f'<section data-teaching="{turn["kind"]}"><div class="cue" role="heading" aria-level="3">'
+                f'{prompt}</div>{answer}</section>'
+            )
+        else:
+            label = f'<span class="tag">{follow_label}</span>' if lead_first else ""
+            parts.append(f'<details><summary>{label}{prompt}</summary>{answer}</details>')
+    turns = "".join(parts)
     style, script = (
         formula_resources() if document_formulas(doc) or any(t["formulas"] for t in chat) else ("", "")
     )
     title = html.escape(doc.title)
     path.write_text(
-        f"""<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+        f"""<!doctype html><html lang="{lang}"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{title}</title>{style}
 <style>
@@ -573,6 +592,8 @@ h1,h2,h3{{line-height:1.45}}h1{{font-size:1.85em}}h2{{font-size:1.32em;border-to
 h3{{font-size:1.05em;color:#175c56}}p,li,summary{{overflow-wrap:anywhere}}pre,.katex-display{{overflow-x:auto}}
 img{{max-width:100%;height:auto}}figure{{margin:1.4em 0}}figcaption{{font-size:.9em;color:#49606a}}
 table{{border-collapse:collapse;display:block;overflow:auto}}td p,th p{{margin:0}}.openclass-visual-print{{display:none}}@media print{{iframe{{display:none}}.openclass-visual-print{{display:block}}}}th,td{{border:1px solid #d4dfe1;padding:.36em .8em}}th{{background:#eef5f4}}
+.cue{{font-weight:650;color:#175c56;margin:1.7em 0 .5em}}.cue p{{margin:0}}
+.tag{{font-size:.8em;border:1px solid #b5d9d5;padding:.2em .5em;border-radius:.4em;margin-right:.65em}}
 details{{padding:12px 0;border-bottom:1px solid #dce5e4}}summary{{color:#075f59;cursor:pointer;font-weight:550}}
 summary p{{display:inline}}.katex{{font-size:1.09em}}blockquote{{margin:1em 0;padding:.1em 1em;background:#eef7f6;border-left:3px solid #278073}}
 </style><script>
@@ -586,7 +607,7 @@ window.addEventListener("message", event => {{
     }}
   }}
 }});
-</script><main><header>OpenClass　/　课节预览</header><h1>{title}</h1>{board}<h2>逐段讲解与追问</h2>{turns}</main>
+</script><main><header>OpenClass　/　课节预览</header><h1>{title}</h1>{board}<h2>{heading}</h2>{turns}</main>
 {script}<script>for(const el of document.querySelectorAll('[data-type="inline-math"],[data-type="block-math"]')){{
 katex.render(el.dataset.latex,el,{{displayMode:el.dataset.type==="block-math",throwOnError:true,trust:false,strict:"ignore"}})}}</script></html>""",
         encoding="utf-8",
@@ -635,7 +656,7 @@ def checked(root, work, inv, task, draft, code, with_preview):
         "visuals": lesson.stats,
     }
     if with_preview:
-        preview(html_path, restored, doc, chat)
+        preview(html_path, restored, doc, chat, lesson)
         info["preview"] = filehash(html_path)
     save(receipt, info)
     return lesson, path, info
@@ -695,6 +716,7 @@ def deliver(root, work, args, inv, plan, ready, failures):
                 "viewer.js",
                 "board.py",
                 "citations.py",
+                "teaching.py",
             )
         ),
     ]
@@ -715,6 +737,8 @@ def deliver(root, work, args, inv, plan, ready, failures):
                 "title": task["title"],
                 "items": len(task["items"]),
                 "sections": len(draft["sections"]),
+                "teaching_style": teaching.STYLE if draft.get("_lecture_first") else "legacy",
+                "lectures": sum(t.get("kind", "explain") == "explain" for _, t in lesson.turns()),
                 "package": task.get("package", "all"),
                 "turns": sum(1 for _ in lesson.turns()),
                 "script": ["C0", "C", *["M." + t.get("kind", "explain") for _, t in lesson.turns()]],
@@ -811,15 +835,15 @@ def deliver(root, work, args, inv, plan, ready, failures):
         lines = [
             title,
             "",
-            f"共 {len(lessons)} 课，{sum(d['turns'] for d in details)} 轮预制教学问答。",
+            f"共 {len(lessons)} 课，{sum(d['turns'] for d in details)} 轮预制教学。",
             "登录 https://open-classes.com/ ，在个人主页「项目」选择「上传 .ridoc」，导入下列总包。也可以在本地 OpenClass Studio 导入。",
-            "总包和逐课文件任选一种，重复导入会产生副本。每一节包含板书与按学习顺序排列的教学问答。",
+            "总包和逐课文件任选一种，重复导入会产生副本。每一节包含板书与按学习顺序排列的讲解、追问与总结。",
             "课程格式 https://github.com/Qianhao-Li/agent-package-spec/tree/main/profiles/openclass.lesson",
             *[(v.get("title", "") + "  " + v["file"]).strip() for v in volumes],
             "",
         ]
         lines += [
-            f"{d['order']:03d}  {plan.get('packages', {}).get(d['package'], '')}  {d['title']}    {d['turns']} 轮问答"
+            f"{d['order']:03d}  {plan.get('packages', {}).get(d['package'], '')}  {d['title']}    {d['lectures']} 段主讲，{d['followups']} 次追问，1 次总结"
             for d in details
         ]
         if failures:
@@ -829,23 +853,24 @@ def deliver(root, work, args, inv, plan, ready, failures):
             title,
             "",
             plan.get("overview")
-            or "按目录逐课学习。读完板书中的问题，先自己预测，再查看对应讲解与追问。",
+            or "按目录逐课学习。顺着板书听老师讲解。遇到学生追问，先试着回答，再核对老师的解答。",
             "",
             "打开课程",
             "登录 https://open-classes.com/ ，进入个人主页「项目」，选择「上传 .ridoc」。",
             "也可使用本地 OpenClass Studio 导入。总包与逐课文件任选一种。",
             "",
             "学习顺序",
-            "每节课先建立初始板书 C0，再保存完整板书 C，之后按顺序阅读每一轮教学问答 M。",
-            "左侧为预制讲解、追问与总结，右侧为可随时对照的板书。操作图形时先看初态，再改变一个条件观察结果。",
+            "每节课先建立初始板书 C0，再保存完整板书 C，之后按顺序阅读教学事件 M。",
+            "先读每项主讲，再读本项的预设追问与解答，最后回顾全课。右侧板书可随时对照。操作图形时先看初态，再改变一个条件观察结果。",
             "",
         ]
         for row, ls in zip(details, lessons):
             group_name = plan.get("packages", {}).get(row["package"])
             guide += [(group_name + " · " if group_name else "") + row["title"], ls.draft["summary"]]
             for i, section in enumerate(ls.draft["sections"], 1):
-                guide.append(f"  {i}. {section['title']}（{len(section['turns'])} 轮讲解与追问）")
-            guide += ["  总结 · " + ls.draft["closing"]["ask"], ""]
+                count = sum(t.get("kind") == "followup" for t in section["turns"])
+                guide.append(f"  {i}. {section['title']}（{len(section['turns']) - count} 段主讲，{count} 次追问）")
+            guide += ["  " + ls.draft["closing"]["ask"], ""]
         if failures:
             guide += ["进度版，缺少 " + "、".join(failures), ""]
         guide += [

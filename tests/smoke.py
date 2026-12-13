@@ -88,21 +88,21 @@ page.save()""",
                     "body": "Use $y=2x$. Move the slider from 1 to 3.\n\n[[visual:twice]]"
                     if concept
                     else "Find $4+4=8$.",
-                    "turns": [
+                    "lecture": {
+                        "text": "The input is added to itself. Two copies of four give eight.",
+                        "items": row["items"],
+                    },
+                    "followups": [
                         {
-                            "ask": "What is doubled?",
-                            "answer": "The input is added to itself.",
-                            "items": row["items"],
-                        },
-                        {
-                            "kind": "followup",
+                            "basis": "added to itself",
                             "ask": "What happens to zero?",
                             "answer": "Two zeroes still sum to zero.",
                         },
                     ],
                 }
             ],
-            "closing": {"ask": "What is the rule?", "answer": "Multiply the input by two."},
+            "teaching_language": "en",
+            "closing": {"text": "Multiply the input by two."},
         }
         if concept:
             draft["visuals"] = {
@@ -137,7 +137,9 @@ page.save()""",
     assert [s["kind"] for s in steps] == list("CCMMM")
     assert [s["dialogue_kind"] for s in steps[2:]] == ["explain", "followup", "summary"]
     assert steps[2]["user_message_origin"] == "authored_learning_prompt"
-    assert steps[2]["question"] == "What is doubled?"
+    assert steps[2]["question"] == "01 · Add two equal amounts"
+    assert steps[3]["question"] == "What happens to zero?"
+    assert steps[4]["question"] == "Lesson recap"
     converted = tmp / "converted.agentpkg"
     run("convert", archive, converted)
     with zipfile.ZipFile(converted) as z:

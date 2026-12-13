@@ -7,6 +7,7 @@ from collections import defaultdict
 
 from citations import question
 from course import ID, fingerprint, labels, need, nonempty, parse, save, verify
+from teaching import STYLE
 
 MODES = {"separate", "integrate", "primary", "goal", "custom", "paired", "single"}
 ROLES = {"main", "practice", "answer", "supplement"}
@@ -294,6 +295,7 @@ def arrange(work, inventory):
         need(set(rule.get("lessons", [])) <= {x["id"] for x in result}, "出处范围含未知课次")
     plan = {
         "title": title,
+        "teaching_style": STYLE,
         "source_display": display,
         "brief": brief,
         "overview": decision.get("overview", ""),
@@ -327,6 +329,7 @@ def arrange(work, inventory):
     save(work / "plan.json", plan)
     info = {
         "status": "ready",
+        "teaching_style": STYLE,
         "source_display": display,
         "mode": mode,
         "plan": fingerprint(plan),

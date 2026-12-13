@@ -50,16 +50,10 @@ def draft(w):
                         title=t["title"],
                         items=t["items"],
                         body="Read the example in this section.",
-                        turns=[
-                            dict(
-                                ask="What is the example?",
-                                answer="Read the selected values.",
-                                items=t["items"],
-                            )
-                        ],
+                        lecture=dict(text="Read the selected values.", items=t["items"]),
                     )
                 ],
-                closing={"ask": "What did we learn?", "answer": "Compare the examples."},
+                closing={"text": "Compare the examples."},
             ),
         )
 
