@@ -8,8 +8,9 @@ from collections import defaultdict
 from citations import question
 from course import ID, fingerprint, labels, need, nonempty, parse, save, verify
 from teaching import STYLE
+from lesson_tags import tag_lesson
 
-MODES = {"separate", "integrate", "primary", "goal", "custom", "paired", "single"}
+MODES = {"separate", "integrate", "primary", "goal", "problems", "custom", "paired", "single"}
 ROLES = {"main", "practice", "answer", "supplement"}
 
 
@@ -55,7 +56,10 @@ def evidence(item, src):
 
 
 def planning_hash(work):
-    return fingerprint([parse(work / k) for k in ("structure.json", "intent.json")])
+    parts = [parse(work / k) for k in ("structure.json", "intent.json")]
+    if parts[1].get("mode") == "problems":
+        parts.extend(parse(work / k) for k in ("problems.json", "candidates.json"))
+    return fingerprint(parts)
 
 
 def arrange(work, inventory):
@@ -84,6 +88,8 @@ def arrange(work, inventory):
     roles = {sid: declared.get(sid, "main") for sid in sources}
     mains = [sid for sid, role in roles.items() if role == "main"]
     mode = decision.get("mode")
+    if inventory.get("design_mode"):
+        need(mode == inventory["design_mode"], "请保留 discover 时选择的模式，切换模式时使用新批次")
     questions = decision.get("questions", [])
     need(
         isinstance(questions, list) and all(nonempty(q) for q in questions),
@@ -98,6 +104,9 @@ def arrange(work, inventory):
         mode = "single" if len(sources) == 1 else "paired"
     need(mode in MODES, "Unknown planning mode")
     display = decision.get("source_display")
+    if mode == "goal" and not sources and not display:
+        display = {"mode": "none"}
+        decision["source_display"] = display
     prompt = question(display, sources)
     if prompt:
         questions.append(prompt)
@@ -109,8 +118,16 @@ def arrange(work, inventory):
             questions=list(dict.fromkeys(questions)),
             materials={k: sources[k]["title"] for k in mains},
         )
+    if mode == "problems" or (
+        mode == "goal" and ("design" in decision or not sources or inventory.get("design_mode"))
+    ):
+        from curriculum import design
+
+        return design(work, inventory, decision, roles)
     if not mains or (len(mains) != 1 and mode in {"primary", "single", "paired"}):
-        return pending(work, "ask_user", "请明确以哪份资料为主，其他资料用于练习、答案核对还是补充？")
+        return pending(
+            work, "ask_user", "请明确以哪份资料为主，其他资料用于练习、答案核对还是补充？"
+        )
     if len(sources) > 1 and mode == "single":
         raise ValueError(
             "Use paired, separate, primary, integrate, goal or custom for multiple sources."
@@ -164,7 +181,8 @@ def arrange(work, inventory):
     need(links.keys() <= expected, "关联的主单元不在本轮范围")
     for k, v in links.items():
         need(
-            labels(v, "links") <= units.keys() and all(role(x) in {"answer", "supplement"} for x in v),
+            labels(v, "links") <= units.keys()
+            and all(role(x) in {"answer", "supplement"} for x in v),
             k + " 关联只用于答案或补充资料",
         )
     route = decision.get("lessons")
@@ -277,6 +295,7 @@ def arrange(work, inventory):
                 **({"goal": step["goal"]} if step.get("goal") else {}),
             }
         )
+        tag_lesson(result[-1], step.get("tags", origin.get("tags")))
     need(not expected - seen, "尚未安排的教学单元 " + str(sorted(expected - seen)))
     need(len({x["id"].casefold() for x in result}) == len(result), "重复课次 ID")
     unused = [k for k in units if role(k) in {"answer", "supplement"} and k not in used_aux]
@@ -317,6 +336,7 @@ def arrange(work, inventory):
                     "id": r["id"],
                     "package": r["package"],
                     "title": r["title"],
+                    "tags": r["tags"],
                     "units": r["units"],
                     "source_paths": [units[k].get("path", [units[k]["title"]]) for k in r["units"]],
                     "sources": r["sources"],

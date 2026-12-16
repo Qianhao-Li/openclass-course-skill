@@ -165,7 +165,7 @@ def test_unstructured(tmp):
     assert arrange(w, 3)["status"] == "review_sources"
     assert arrange(w, reviewed=["s1"])["lessons"] == 3
     rows = get(w / "plan.json")["lessons"]
-    assert [r["title"].split(" ", 1)[1] for r in rows] == ["Axis", "Rate", "Graph"]
+    assert [r["title"].split(" ", 1)[1].split(" #")[0] for r in rows] == ["Axis", "Rate", "Graph"]
     assert "cells 1–2" in rows[-1]["sources"][0]["loc"]
     arrange(w, 2, units={"s1": [{"title": "X", "file": ".env", "loc": "line 1"}]})
     assert (

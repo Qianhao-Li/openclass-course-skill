@@ -159,8 +159,23 @@ def prepare(work, task, plan, inv, draft, args):
             ],
             "visuals": list(draft.get("visuals", {})),
             "visibility": task["source_display"],
+            "tags": task.get("tags", []),
         }
+        if "design" in task:
+            design = task["design"]
+            req["assignment"] = {
+                "learner": design["learner"],
+                "target": design["target"],
+                "goal": task["goal"],
+                "prerequisites": design["prerequisites"],
+                "kind": design["kind"],
+                "criteria": design["check"],
+                "exercise": design["exercise"],
+                "origin": design["origin"],
+                "problems": [{"question": q["id"], "ref": q["ref"]} for q in design["questions"]],
+            }
         req["request"] = fingerprint(req)
+        examples = req.get("assignment", {}).get("problems") or [{"ref": 1 if sources else 0}]
         # Provide only the scope and originals for the first pass, never pre-populate labels.
         save(
             folder / "sources-only.json",
@@ -169,6 +184,7 @@ def prepare(work, task, plan, inv, draft, args):
                 "lesson": task["title"],
                 "subject": args.subject,
                 "scope": task.get("goal", task["brief"]),
+                **({"assignment": req["assignment"]} if "assignment" in req else {}),
                 "sources": sources,
                 "inventory_template": {
                     "request": req["request"],
@@ -177,7 +193,10 @@ def prepare(work, task, plan, inv, draft, args):
                         {"ref": i, "pages": s.get("pages", []), "boundary": ""}
                         for i, s in enumerate(sources, 1)
                     ],
-                    "entries": [{"label": "", "ref": 1, "location": "", "expected": ""}],
+                    "entries": [
+                        {**example, "label": "", "location": "", "expected": ""}
+                        for example in examples
+                    ],
                 },
             },
         )
@@ -210,16 +229,26 @@ def validate_inventory(req, inv):
             "请核对实际页码、边界和答案归属",
         )
     labels = set()
+    assignment = req.get("assignment", {})
+    expected = {p["question"]: p["ref"] for p in assignment.get("problems", [])}
+    covered = set()
     need(isinstance(inv["entries"], list) and inv["entries"], "须从原件独立列题或知识点")
     for row in inv["entries"]:
         need(
             all(nonempty(row[k]) for k in ("label", "location", "expected"))
             and type(row["ref"]) is int
-            and 1 <= row["ref"] <= len(readings)
+            and (
+                1 <= row["ref"] <= len(readings)
+                or (row["ref"] == 0 and nonempty(assignment.get("exercise")))
+            )
             and row["label"] not in labels,
             "清单缺题号、原件位置、独立解答或条目重名",
         )
         labels.add(row["label"])
+        if "question" in row:
+            need(expected.get(row["question"]) == row["ref"], "题目与原件定位不符")
+            covered.add(row["question"])
+    need(covered == expected.keys(), "原题清单未核全")
 
 
 def form(req):
@@ -234,7 +263,12 @@ def form(req):
         "items": {i: [] for i in req["items"]},
         "sections": {str(i): "" for i in range(1, len(req["sections"]) + 1)},
         "visuals": {v: "" for v in req["visuals"]},
-        "checks": dict.fromkeys(CHECKS, ""),
+        "checks": dict.fromkeys(
+            CHECKS
+            + (("topic_tags",) if req.get("tags") else ())
+            + (("progression", "goal_evidence") if "assignment" in req else ()),
+            "",
+        ),
         "resolved": dict.fromkeys(req["prior"], ""),
         "findings": [],
     }

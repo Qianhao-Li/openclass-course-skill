@@ -181,13 +181,17 @@ return paths as text"""
     return [Path(x) for x in r.stdout.rstrip("\n").split(chr(30))]
 
 
-def intake(work, files, brief=None):
+def intake(work, files, brief=None, mode=None):
     from teaching import STYLE
 
     need(
         not (work / "sources.json").exists(),
         "已有资料清单，续做请用 status。新批次使用新的工作目录。",
     )
+    if mode == "problems":
+        from problems import papers
+
+        files = list(papers(files, work))
     sources, seen = {}, set()
     for raw in files:
         import structure
@@ -213,7 +217,7 @@ def intake(work, files, brief=None):
         )
         d.update(meta)
         h = d["sha256"]
-        if h in seen:
+        if h in seen and mode != "problems":
             print(f"跳过内容完全相同的副本 {path.name}", file=sys.stderr)
             continue
         seen.add(h)
@@ -229,7 +233,10 @@ def intake(work, files, brief=None):
                     page = index + 1 if index is not None and 0 <= index < len(doc) else -1
                     d["outline"].append([entry.level + 1, entry.get_title(), page])
         sources[sid] = d
-    need(sources, "请传入教材")
+    need(
+        sources or (mode == "goal" and nonempty(brief)),
+        "请提供资料，纯目标制课用 --mode goal --brief 指定目标",
+    )
     save(
         work / "sources.json",
         {
@@ -237,6 +244,7 @@ def intake(work, files, brief=None):
             "teaching_style": STYLE,
             "created_at": datetime.now(timezone.utc).isoformat(),
             "files": sources,
+            **({"design_mode": mode} if mode else {}),
             "brief": brief or "",
         },
     )
@@ -316,7 +324,14 @@ def tasks(work):
             ID.fullmatch(key) and key.casefold() not in by_id and nonempty(row["title"]),
             "课次 ID 无效或重复",
         )
-        need(row["sources"], key + " 缺来源")
+        if not row["sources"]:
+            need(
+                plan.get("mode") in {"problems", "goal"}
+                and plan.get("chapters")
+                and row.get("design", {}).get("origin") == "original"
+                and nonempty(row["design"].get("exercise")),
+                key + " 缺原件或原创任务依据",
+            )
         need(labels(row["items"], key), key + " 缺待覆盖的知识点或题号")
         refs = []
         for ref in row["sources"]:
@@ -421,7 +436,12 @@ def run(args, root):
         }
     work = args.work.resolve()
     if args.cmd in ("intake", "discover"):
-        files = intake(work, args.files + (pick() if args.pick else []), args.brief)
+        files = intake(
+            work,
+            args.files + (pick() if args.pick else []),
+            args.brief,
+            getattr(args, "mode", None),
+        )
         if args.cmd == "intake":
             return files
     if args.cmd in ("discover", "scan"):
@@ -429,24 +449,48 @@ def run(args, root):
 
         inventory = parse(work / "sources.json")
         index = scan(work, inventory)
+        mode = inventory.get("design_mode")
         if not (work / "intent.json").exists():
+            intent = {"brief": inventory.get("brief", ""), "roles": {}, "source_display": None}
+            if mode:
+                intent.update(
+                    mode=mode, design={"learner": "", "target": "", "modules": [], "final": {}}
+                )
+                if mode == "goal" and not inventory["files"]:
+                    intent["source_display"] = {"mode": "none"}
             save(
                 work / "intent.json",
-                {"brief": inventory.get("brief", ""), "roles": {}, "source_display": None},
+                intent,
             )
+        if mode == "problems":
+            import problems
+
+            problems.seed(work, inventory)
         if args.cmd == "discover":
             save(
                 work / "planning.json",
                 {
-                    "status": "review_sources",
+                    "status": "design_course" if mode == "goal" else "review_sources",
                     "message": "Read sources and resolve intent before authoring.",
                 },
             )
         return {
             "sources": index,
             "structure": str(work / "structure.json"),
-            "next": "Review the materials. Confirm course structure and source visibility with the author, then run arrange.",
+            "next": "按 references/design.md 填写教学设计并运行 arrange"
+            if mode
+            else "Review the materials. Confirm course structure and source visibility with the author, then run arrange.",
+            **({"queue": problems.queue(work, inventory)} if mode == "problems" else {}),
         }
+    if args.cmd == "queue":
+        import problems
+
+        inv = parse(work / "sources.json")
+        need(parse(work / "intent.json").get("mode") == "problems", "queue 适用于题库模式")
+        for src in inv["files"].values():
+            verify(src)
+        problems.seed(work, inv)
+        return problems.queue(work, inv, args.limit)
     if args.cmd == "arrange":
         from planning import arrange
 
@@ -515,8 +559,12 @@ def run(args, root):
             "remaining": failures,
             "reviews": reviews,
             "approved": [k for k, value in reviews.items() if value == "pass"],
-            "ready_to_build": not failures and all(v == "pass" for v in reviews.values()),
+            "deferred_questions": list(plan.get("unresolved", {})),
+            "ready_to_build": not (failures or plan.get("unresolved"))
+            and all(v == "pass" for v in reviews.values()),
         }
+    if args.cmd == "build" and plan.get("unresolved"):
+        need(args.partial, "题库仍有未解决题目，请先核实或使用 --partial 交付进度版")
     if failures and args.cmd == "build" and not args.partial:
         raise ValueError(f"请补齐或使用 --partial 生成进度版 {failures}")
     need(ready, f"无可打包课次 {failures}")
@@ -549,6 +597,7 @@ def main():
     for cmd in (
         "intake",
         "discover",
+        "queue",
         "scan",
         "arrange",
         "pages",
@@ -566,6 +615,14 @@ def main():
             p.add_argument("--pick", action="store_true")
             p.add_argument("files", nargs="*")
             p.add_argument("--brief", help="User request in its original language")
+        if cmd == "discover":
+            p.add_argument(
+                "--mode", choices=("problems", "goal"), help="Question bank or backward goal design"
+            )
+        if cmd == "queue":
+            p.add_argument(
+                "--limit", type=int, help="Show at most this many unresolved question IDs"
+            )
         if cmd == "pages":
             p.add_argument("source")
             p.add_argument("numbers", nargs="+", type=int)
@@ -598,7 +655,11 @@ def main():
         args.cmd in ("doctor", "check", "review", "build", "pages")
         or (
             args.cmd in ("intake", "discover")
-            and (args.pick or any(Path(x).suffix.lower() == ".pdf" for x in args.files))
+            and (
+                args.pick
+                or getattr(args, "mode", None) == "problems"
+                or any(Path(x).suffix.lower() == ".pdf" for x in args.files)
+            )
         )
         or (
             args.cmd == "scan"

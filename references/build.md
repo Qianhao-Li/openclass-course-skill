@@ -8,7 +8,7 @@
 
 ## 新批次的课表
 
-按 [从资料到课表](planning.md) 运行 discover，核读实际资料，按[出处选择与示例](citations.md)确认学生可见范围，填写 intent.json 的 source_display，执行 arrange。课表、来源映射、任务摘要和课序由工具生成。用户无需填表。在 lessons.title 只填知识点标题，arrange 会自动加课号。下文给出一个假定首课 ID 为 a01 的课稿例子，换成实际任务 ID 和内容。单独制作多本书时，输出目录的分包/ 下每本有独立总包，公共课程目录列明对应关系。
+按 [从资料到课表](planning.md) 运行 discover，核读实际资料，按[出处选择与示例](citations.md)确认学生可见范围，填写 intent.json 的 source_display，执行 arrange。课表、来源映射、任务摘要和课序由工具生成。用户无需填表。教材可在 lessons.title 写课名，tags 提供逐课主题。题库或纯学习目标改用[课程设计](design.md)，填写知识模块和结课任务。arrange 会自动加课号和 #标签。下文给出一个假定首课 ID 为 a01 的课稿例子，换成实际任务 ID 和内容。单独制作多本书时，输出目录的分包/ 下每本有独立总包，公共课程目录列明对应关系。
 
 PDF 按从 1 开始的物理页读取。示例命令为 python3 "$C" pages "$W" s1 3 4 --scale 2，图像和原生文本层在 pages/s1/。工作目录含路径和资料，勿公开。用 status 查看待办。旧版已经有 sources.json 和手工 plan.json 的工作目录，先确认出处选择，在手工 plan.json 顶层加入 source_display，再用 plan 生成 tasks/。
 

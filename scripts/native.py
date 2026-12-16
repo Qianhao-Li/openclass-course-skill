@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import review
+import outline
 import teaching
 from board import anchor, build_component
 from course import HERE, MARK, filehash, fingerprint, git, need, nonempty, parse, save
@@ -443,6 +444,7 @@ def add_lesson(archive, lesson, when):
         id=lid,
         title=task["title"],
         slug=task["id"],
+        tags=task.get("tags", []),
         summary=draft["summary"],
         node_order=ids,
         branches={
@@ -461,6 +463,7 @@ def replay(archive, lessons):
     need(len(archive.package.lesson_order) == len(lessons), "课数错误")
     for lid, lesson in zip(archive.package.lesson_order, lessons):
         graph = archive.package.lessons[lid]
+        need(graph.tags == lesson.task.get("tags", []), "课节标签回读不一致")
         need((graph.slug, graph.title) == (lesson.task["id"], lesson.task["title"]), "课序错误")
         board = branch_replay(archive, lid)["document"]
         need(board.content_json == lesson.board.content_json, "回放板书不一致")
@@ -519,6 +522,7 @@ def package(path, lessons, namespace, title, when, single=False, overview=""):
         package=r.RidocCoursePackageV3(
             id=ident("course", namespace),
             kind="standalone" if single else "course",
+            tags=lessons[0].task.get("tags", []) if single else [],
             title=title,
             summary=lessons[0].draft["summary"] if single else overview,
             lesson_order=[],
@@ -631,7 +635,7 @@ katex.render(el.dataset.latex,el,{{displayMode:el.dataset.type==="block-math",th
     )
 
 
-def checked(root, work, inv, task, draft, code, plan):
+def checked(root, work, inv, task, draft, code, plan, reuse_approved):
     key = task["id"]
     dest = work / "checks" / key
     dest.mkdir(exist_ok=True, parents=True)
@@ -641,7 +645,7 @@ def checked(root, work, inv, task, draft, code, plan):
     if path.is_file() and receipt.is_file():
         saved = parse(receipt)
         if (
-            saved["input"] == stamp
+            (saved["input"] == stamp or reuse_approved)
             and saved["sha256"] == filehash(path)
             and saved.get("review_input") == review_input
             and html_path.is_file()
@@ -738,19 +742,25 @@ def deliver(root, work, args, inv, plan, ready, failures):
         output = args.output.resolve()
         need(not output.exists(), "请使用新的输出子目录，已存在的版本会保留")
     lessons, details, files = [], [], []
+    available = set()
     shared_blobs = {}
     for task, draft in ready:
         key = task["id"]
         try:
             if args.cmd == "build":
+                if "design" in task:
+                    need(set(task["design"]["requires"]) <= available, "缺已审阅的先修课")
                 review.require_pass(work, task, plan)
-            lesson, path, info = checked(root, work, inv, task, draft, code, plan)
+            lesson, path, info = checked(
+                root, work, inv, task, draft, code, plan, args.cmd == "build"
+            )
             if args.cmd == "build":
                 review.require_pass(work, task, plan)
             report = {
                 "order": task["order"],
                 "id": key,
                 "title": task["title"],
+                "tags": task.get("tags", []),
                 "items": len(task["items"]),
                 "sections": len(draft["sections"]),
                 "teaching_style": teaching.STYLE if draft.get("_lecture_first") else "legacy",
@@ -771,6 +781,7 @@ def deliver(root, work, args, inv, plan, ready, failures):
             lessons.append(lesson)
             details.append(report)
             files.append(path)
+            available.add(key)
             print(f"{key} 校验完成", file=sys.stderr, flush=True)
         except (
             ValueError,
@@ -794,8 +805,9 @@ def deliver(root, work, args, inv, plan, ready, failures):
             "preview": str(work / "checks" / "<id>" / "preview.html"),
             "notes": {d["id"]: d["notes"] for d in details if d["notes"]},
         }
-    title = plan["title"] + ("（进度版）" if failures else "")
-    ns = inv["batch"] + ("/progress" if failures else "/course")
+    partial = bool(failures or plan.get("unresolved"))
+    title = plan["title"] + ("（进度版）" if partial else "")
+    ns = inv["batch"] + ("/progress" if partial else "/course")
     output.parent.mkdir(parents=True, exist_ok=True)
     with (
         tempfile.TemporaryDirectory(dir=output.parent) as tmp,
@@ -803,10 +815,8 @@ def deliver(root, work, args, inv, plan, ready, failures):
     ):
         stage = Path(tmp) / "delivery"
         (stage / "逐课").mkdir(parents=True)
-        for row, file in zip(details, files):
-            row["file"] = f"逐课/{row['order']:03d}-{row['id']}.ridoc"
-            shutil.copyfile(file, stage / row["file"])
-            need(filehash(stage / row["file"]) == row["sha256"], "单课复制失败")
+        for row, file, lesson in zip(details, files, lessons, strict=True):
+            outline.export_one(stage, work, lesson.task, row, file)
         volumes = []
         if plan.get("mode") == "separate":
             for group, group_title in plan["packages"].items():
@@ -841,9 +851,11 @@ def deliver(root, work, args, inv, plan, ready, failures):
                 volumes,
                 plan.get("overview", ""),
             )
+        agenda = outline.index(stage, plan, title, details, volumes) if plan.get("chapters") else {}
         save(
             stage / "课程目录.json",
             {
+                **agenda,
                 "title": title,
                 "reader_commit": commit,
                 "mode": plan.get("mode", "manual"),
@@ -868,7 +880,8 @@ def deliver(root, work, args, inv, plan, ready, failures):
         ]
         if failures:
             lines += ["", "尚未收录 " + "、".join(failures)]
-        (stage / "课程目录.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+        if not agenda:
+            (stage / "课程目录.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
         guide = [
             title,
             "",
@@ -884,7 +897,15 @@ def deliver(root, work, args, inv, plan, ready, failures):
             "先读每项主讲，再读本项的预设追问与解答，最后回顾全课。右侧板书可随时对照。操作图形时先看初态，再改变一个条件观察结果。",
             "",
         ]
+        if agenda:
+            guide += ["双击「学习路线.html」可按模块浏览，先修课和自检要求见课程目录。", ""]
+            if agenda["unresolved_count"]:
+                guide.append(f"进度版，仍有 {agenda['unresolved_count']} 道题待核实。")
+        last_chapter = None
         for row, ls in zip(details, lessons):
+            if "chapter" in row and row["chapter"] != last_chapter:
+                last_chapter = row["chapter"]
+                guide += ["", last_chapter]
             group_name = plan.get("packages", {}).get(row["package"])
             guide += [
                 (group_name + " · " if group_name else "") + row["title"],
@@ -910,5 +931,6 @@ def deliver(root, work, args, inv, plan, ready, failures):
         "lessons": len(lessons),
         "packages": len(volumes),
         "remaining": list(failures),
+        "deferred_questions": list(plan.get("unresolved", {})),
         "notes": {d["id"]: d["notes"] for d in details if d["notes"]},
     }

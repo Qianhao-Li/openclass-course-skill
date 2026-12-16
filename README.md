@@ -1,12 +1,12 @@
 # OpenClass Course
 
-Turn selected books, lesson notes and exercises into **editable OpenClass courses**. This [Agent Skill](https://agentskills.io/specification) also reads the teaching sequence of an existing RIDOC file. Use it with Claude Code, Codex or another agent that can read instructions, access the selected files and run local commands.
+Turn a textbook, a selection of problems or a learning goal into **editable OpenClass courses**. This [Agent Skill](https://agentskills.io/specification) also reads the teaching sequence of an existing RIDOC file. Use it with Claude Code, Codex or another agent that can read instructions, access the selected files and run local commands.
 
-选择教材、讲义、练习或答案，告诉 Agent 学习者和目标。它会安排课序，撰写完整板书、逐项主讲和难点追问，选择合适的图表与互动，交付能在 [开放课堂](https://open-classes.com/) 打开的课程包。也可以读入已有课程，解释学生会按什么顺序学到哪些内容。
+给出教材、一批题目或学习目标，说明学习者的起点。它会安排课序，撰写完整板书、逐项主讲和难点追问，选择合适的图表与互动，交付能在 [开放课堂](https://open-classes.com/) 打开的课程包。也可以读入已有课程，解释学生会按什么顺序学到哪些内容。
 
 ## OpenClass Course desktop plugin
 
-[官网安装与教程 / Install and learn](https://open-classes.com/plugin) · [制课插件 / Desktop plugin](https://github.com/Qianhao-Li/openclass-course-plugin#openclass-course) · [独立 Skill ZIP / Standalone skill](https://github.com/Qianhao-Li/openclass-course-skill/releases/download/v1.4.0/openclass-course.zip)
+[官网安装与教程 / Install and learn](https://open-classes.com/plugin) · [制课插件 / Desktop plugin](https://github.com/Qianhao-Li/openclass-course-plugin#openclass-course) · [独立 Skill ZIP / Standalone skill](https://github.com/Qianhao-Li/openclass-course-skill/releases/download/v1.5.0/openclass-course.zip)
 
 [Qianhao-Li](https://github.com/Qianhao-Li) maintains the skill bundled in the OpenClass Course plugin. The plugin uses local tools to build and reopen RIDOC courses, inspect lesson sequences and convert selected courses to Agent Packages. It requires a desktop environment with local command execution. No OpenClass account is needed to build a course locally.
 
@@ -15,6 +15,20 @@ Use the [plugin privacy notice](PLUGIN-PRIVACY.md) to see what stays on disk, wh
 For help, [open a GitHub issue](https://github.com/Qianhao-Li/openclass-course-skill/issues) with a minimal, anonymized example. Issues are public. Keep student details, credentials and private course files out of reports.
 
 桌面插件使用本地工具生成课程、检查教学顺序并转换交换包。请查看[插件隐私说明](PLUGIN-PRIVACY.md)和[官网服务条款](https://open-classes.com/terms)。[问题反馈](https://github.com/Qianhao-Li/openclass-course-skill/issues)对外公开，请先移除个人信息和私有资料。
+
+## 1.5.0 · 三种起点与逐课标签 / Three ways to plan a course
+
+教材按目录。题库按知识和方法的先修关系编排，先讲基础与例题，再做变式，最后安排综合迁移和独立验收。目标驱动从结课任务和达标标准倒推，按学习者的缺口补齐子能力，可以没有附件。两种新模式都交付课程总包、按模块编号的逐课文件夹和可点击的学习路线。详细流程见[课程设计](references/design.md)。
+
+> 用这四年的高考数学题和模拟题做课。逐卷清点小问，分批解题核验，合并真重复，保留变式。按先修关系讲解，最后留新题独立检验。先给课表和题量统计，隐藏学生端出处。
+
+> 我会算平均数，希望能独立判断合并两组数据后的平均数。请用原创算例安排三课，最后用新情境检验我能否说明为什么需要加权。
+
+每节都由制课 Agent 按内容选标签，例如「用切线判断变化趋势 #导数 #切线」。标签同时写入课名和 RIDOC 元数据。多词标签可写成 #[Linear algebra]。发布后在社区点标签，或搜索 #导数。在工作空间选中单节课，使用“编辑课节标签”修改并预览课名。已发布版本保持原样，提交并发布新版本后读者才能看到修改。
+
+With a book, follow its table of contents. With a finite set of problems, inventory and solve them in batches, preserve variants and build a prerequisite sequence from examples to independent assessment. With a goal, work backwards from a measurable final task, then teach the missing skills in order. The last two modes include numbered module folders and an offline learning path. Each lesson carries its own reviewed hashtags in both its title and its RIDOC metadata. [Design guide](references/design.md).
+
+[1.4.0 Skill](https://github.com/Qianhao-Li/openclass-course-skill/releases/tag/v1.4.0) · [1.4.0 Plugin](https://github.com/Qianhao-Li/openclass-course-plugin/releases/tag/v1.4.0)
 
 ## 1.4.0 · 逐课独立审阅 / Independent lesson review
 

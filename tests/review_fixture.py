@@ -16,9 +16,13 @@ def request(work, key, response=None):
     inventory["reviewer"] = "test-reviewer"
     for r in inventory["read"]:
         r["boundary"] = f"Synthetic test scope {r['ref']}"
-    inventory["entries"] = [
-        {"label": "exercise", "ref": 1, "location": "test section", "expected": "test evidence"}
-    ]
+    if "assignment" in source:
+        for i, row in enumerate(inventory["entries"]):
+            row.update(label=f"exercise{i}", location="fixture", expected="test evidence")
+    else:
+        inventory["entries"] = [
+            {"label": "exercise", "ref": 1, "location": "test section", "expected": "test evidence"}
+        ]
     return q, inventory
 
 
@@ -27,7 +31,8 @@ def submit_inventory(work, key, q, inventory):
     assert run("inventory", work, key, q / "test-inventory.json")["status"] == "awaiting_review"
     report = get(q / "form.json")
     report["status"] = "pass"
-    report["coverage"]["exercise"] = {"sections": [1], "evidence": "synthetic fixture"}
+    for row in inventory["entries"]:
+        report["coverage"][row["label"]] = {"sections": [1], "evidence": "synthetic fixture"}
     for f in ("sections", "visuals", "checks", "resolved"):
         report[f] = {k: "synthetic evidence " + k for k in report[f]}
     for k in report["items"]:
