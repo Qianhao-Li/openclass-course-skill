@@ -6,7 +6,7 @@ Turn selected books, lesson notes and exercises into **editable OpenClass course
 
 ## OpenClass Course desktop plugin
 
-[官网安装与教程 / Install and learn](https://open-classes.com/plugin) · [制课插件 / Desktop plugin](https://github.com/Qianhao-Li/openclass-course-plugin#openclass-course) · [独立 Skill ZIP / Standalone skill](https://github.com/Qianhao-Li/openclass-course-skill/releases/download/v1.3.0/openclass-course.zip)
+[官网安装与教程 / Install and learn](https://open-classes.com/plugin) · [制课插件 / Desktop plugin](https://github.com/Qianhao-Li/openclass-course-plugin#openclass-course) · [独立 Skill ZIP / Standalone skill](https://github.com/Qianhao-Li/openclass-course-skill/releases/download/v1.4.0/openclass-course.zip)
 
 [Qianhao-Li](https://github.com/Qianhao-Li) maintains the skill bundled in the OpenClass Course plugin. The plugin uses local tools to build and reopen RIDOC courses, inspect lesson sequences and convert selected courses to Agent Packages. It requires a desktop environment with local command execution. No OpenClass account is needed to build a course locally.
 
@@ -16,9 +16,21 @@ For help, [open a GitHub issue](https://github.com/Qianhao-Li/openclass-course-s
 
 桌面插件使用本地工具生成课程、检查教学顺序并转换交换包。请查看[插件隐私说明](PLUGIN-PRIVACY.md)和[官网服务条款](https://open-classes.com/terms)。[问题反馈](https://github.com/Qianhao-Li/openclass-course-skill/issues)对外公开，请先移除个人信息和私有资料。
 
+## 1.4.0 · 逐课独立审阅 / Independent lesson review
+
+写课 Agent 先讲解每段板书，再回答针对难点的追问。另一位审阅者先读原件，独立列出题目、小问和预期答案，随后逐段核对讲解、解法、图表和控件。发现缺漏就返修，下一轮复查每条意见。更新课稿、来源或图形后，受影响的课需重新审阅。
+
+正式打包需要宿主安排独立 Agent 或另一位协作者。暂时无法安排时，请保留待审预览和作者工作目录，之后从原目录续审。仅向学生分享成品。脚本检查记录和内容版本，审阅身份由宿主确认。详见[逐课审阅与返修](references/review.md)。
+
+An independent reviewer builds an inventory from the original materials before opening the draft. The reviewer checks each explanation, solution and interactive visual. After revisions, the reviewer verifies the fixes against the source. Only approved lesson versions enter the final package. The host assigns a separate agent or collaborator. Without a reviewer, keep the preview and private workspace for later review. [Review workflow](references/review.md).
+
+> 把第一节讲义和配套练习做成一节互动课。逐段先讲后问，隐藏所有出处。请独立审阅每个小问和演示，修订后复审，再交付 .ridoc。
+
 ## Install
 
-Choose your client's skill directory. The folder containing `SKILL.md` must be named `openclass-course`. Each installation command below is independent.
+从 ZIP 安装时，把解压出的整个 openclass-course 文件夹放在 Codex 的 ~/.agents/skills/ 或 Claude Code 的 ~/.claude/skills/ 下。重开会话后选择 $openclass-course 或 /openclass-course。升级时先保留自己的修改，替换同一安装目录中的旧版本。Git 安装也可在干净的安装目录内运行 git pull --ff-only。
+
+For the ZIP, extract the full openclass-course folder into the client’s skills directory below. Open a new session. For a fresh Git installation, choose your client's skill directory. The folder containing `SKILL.md` must be named `openclass-course`. Each installation command below is independent.
 
 **Claude Code**
 
@@ -91,6 +103,7 @@ The agent can run setup from the skill directory. For inspection alone use `pyth
 python3 scripts/course.py setup
 python3 scripts/course.py doctor
 python3 tests/smoke.py
+python3 tests/review_flow.py
 ```
 
 Initial setup downloads pinned public revisions of [OpenClass Studio](https://github.com/Qianhao-Li/openclass-studio) and [Agent Package Specification](https://github.com/Qianhao-Li/agent-package-spec), their dependencies and Chromium. It uses the user cache, normally `~/.cache/openclass-course`. An existing prepared Studio checkout can be selected with `OPENCLASS_ROOT`. Use `XDG_CACHE_HOME` to select another cache root. On a minimal Linux installation install the system libraries required by Playwright. The build and inspection tools run locally after setup. No private repository, OpenClass account or provider key is required to build a course.

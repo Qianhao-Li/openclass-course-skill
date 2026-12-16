@@ -94,7 +94,9 @@ def install_reader():
         ],
         check=True,
     )
-    subprocess.run([str(READER / "bin/python"), "-c", "from agentpkg import inspect_ridoc"], check=True)
+    subprocess.run(
+        [str(READER / "bin/python"), "-c", "from agentpkg import inspect_ridoc"], check=True
+    )
     (READER / "ready").write_text(SPEC)
 
 
@@ -183,7 +185,8 @@ def intake(work, files, brief=None):
     from teaching import STYLE
 
     need(
-        not (work / "sources.json").exists(), "已有资料清单，续做请用 status。新批次使用新的工作目录。"
+        not (work / "sources.json").exists(),
+        "已有资料清单，续做请用 status。新批次使用新的工作目录。",
     )
     sources, seen = {}, set()
     for raw in files:
@@ -350,7 +353,8 @@ def check_text(s):
     clean = re.sub(r"(?ms)^~~~.*?^~~~[ \t]*$|^\x60{3}.*?^\x60{3}[ \t]*$|\x60[^\x60\n]*\x60", "", s)
     need(
         not re.search(
-            r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]|</?[A-Za-z][\w-]*(?:\s[^<>]*?)?/?>|!\[[^\]]*\]\(", clean
+            r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]|</?[A-Za-z][\w-]*(?:\s[^<>]*?)?/?>|!\[[^\]]*\]\(",
+            clean,
         ),
         "正文含控制字符、HTML 或外部图片",
     )
@@ -382,7 +386,9 @@ def validate(draft, task):
         items = labels(s["items"], label)
         used.update(items)
         taught = set()
-        need(s["turns"] and s["turns"][0].get("kind", "explain") == "explain", label + " 缺按序主讲")
+        need(
+            s["turns"] and s["turns"][0].get("kind", "explain") == "explain", label + " 缺按序主讲"
+        )
         for turn in s["turns"]:
             need(turn.get("kind", "explain") in ("explain", "followup"), label + " 问答类型错误")
             for field in ("ask", "answer"):
@@ -480,7 +486,14 @@ def run(args, root):
             save(work / "tasks" / (t["id"] + ".json"), t)
         return {"planned": len(rows), "tasks": str(work / "tasks")}
     selected = set(getattr(args, "ids", []))
+    if args.cmd in ("review", "inventory", "record"):
+        selected = {args.lesson}
     need(selected <= {t["id"] for t in rows}, "未知课次")
+    import review
+
+    if args.cmd in ("inventory", "record"):
+        task = next(t for t in rows if t["id"] == args.lesson)
+        return review.submit(work, task, plan, args)
     ready, failures = [], {}
     for task in rows:
         key = task["id"]
@@ -495,17 +508,25 @@ def run(args, root):
         except (ValueError, KeyError, IndexError, TypeError, AttributeError) as e:
             failures[key] = str(e)
     if args.cmd == "status":
+        reviews = {t["id"]: review.state(work, t, plan) for t, _ in ready}
         return {
             "planned": len(rows),
             "structure_ready": [t["id"] for t, d in ready],
             "remaining": failures,
+            "reviews": reviews,
+            "approved": [k for k, value in reviews.items() if value == "pass"],
+            "ready_to_build": not failures and all(v == "pass" for v in reviews.values()),
         }
     if failures and args.cmd == "build" and not args.partial:
         raise ValueError(f"请补齐或使用 --partial 生成进度版 {failures}")
     need(ready, f"无可打包课次 {failures}")
     import native
 
-    return native.deliver(root, work, args, inv, plan, ready, failures)
+    result = native.deliver(root, work, args, inv, plan, ready, failures)
+    if args.cmd == "review":
+        task, draft = ready[0]
+        return review.prepare(work, task, plan, inv, draft, args)
+    return result
 
 
 def main():
@@ -520,10 +541,25 @@ def main():
     inspect.add_argument("source", type=Path)
     inspect.add_argument("--lesson")
     inspect.add_argument("--include-text", action="store_true")
-    convert = sub.add_parser("convert", help="Preserve the RIDOC and create a validated Agent Package")
+    convert = sub.add_parser(
+        "convert", help="Preserve the RIDOC and create a validated Agent Package"
+    )
     convert.add_argument("source", type=Path)
     convert.add_argument("output", type=Path)
-    for cmd in ("intake", "discover", "scan", "arrange", "pages", "plan", "status", "check", "build"):
+    for cmd in (
+        "intake",
+        "discover",
+        "scan",
+        "arrange",
+        "pages",
+        "plan",
+        "status",
+        "check",
+        "review",
+        "inventory",
+        "record",
+        "build",
+    ):
         p = sub.add_parser(cmd)
         p.add_argument("work", type=Path)
         if cmd in ("intake", "discover"):
@@ -536,6 +572,16 @@ def main():
             p.add_argument("--scale", type=float, default=2)
         if cmd == "check":
             p.add_argument("ids", nargs="*")
+        if cmd in ("review", "inventory", "record"):
+            p.add_argument("lesson")
+        if cmd == "review":
+            from review import SUBJECTS
+
+            p.add_argument("--author", required=True, help="Writing agent identifier")
+            p.add_argument("--subject", choices=SUBJECTS, default="general")
+            p.add_argument("--response", help="Changes or source evidence since the prior review")
+        if cmd in ("inventory", "record"):
+            p.add_argument("file", type=Path)
         if cmd == "build":
             p.add_argument("output", type=Path)
             p.add_argument("--partial", action="store_true")
@@ -549,7 +595,7 @@ def main():
         return reader(args)
     root = None
     if (
-        args.cmd in ("doctor", "check", "build", "pages")
+        args.cmd in ("doctor", "check", "review", "build", "pages")
         or (
             args.cmd in ("intake", "discover")
             and (args.pick or any(Path(x).suffix.lower() == ".pdf" for x in args.files))
@@ -563,7 +609,12 @@ def main():
         if Path(sys.prefix).resolve() != (root / ".venv").resolve():
             os.execv(
                 str(root / ".venv/bin/python"),
-                [str(root / ".venv/bin/python"), "-B", str(Path(__file__).resolve()), *sys.argv[1:]],
+                [
+                    str(root / ".venv/bin/python"),
+                    "-B",
+                    str(Path(__file__).resolve()),
+                    *sys.argv[1:],
+                ],
             )
         sys.path.insert(0, str(root / "apps/api"))
     result = run(args, root)

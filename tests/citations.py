@@ -224,6 +224,8 @@ def test_visibility(tmp):
         put(path, d)
         run("check", w)
         out = tmp / label
+        from review_fixture import accept_test_data
+        accept_test_data(w)
         run("build", w, out)
         preview = (w / "checks" / lesson / "preview.html").read_text()
         files = [out / "课程包.ridoc", *list((out / "逐课").glob("*.ridoc"))]

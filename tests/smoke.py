@@ -126,6 +126,8 @@ page.save()""",
     proof = json.loads((w / "checks/concept/check.json").read_text())
     assert next(iter(proof["visuals"].values()))["interactions"]
     out = tmp / "course"
+    from review_fixture import accept_test_data
+    accept_test_data(w)
     run("build", w, out)
     assert (out / "课程说明.txt").exists()
     archive = out / "课程包.ridoc"

@@ -93,6 +93,8 @@ def exercise(tmp):
         < preview.index("把上期数量乘以")
         < preview.index("先说明比较")
     )
+    from review_fixture import accept_test_data
+    accept_test_data(w)
     run("build", w, tmp / "final")
     expected = ["explain", "explain", "followup", "followup", "explain", "summary"]
     for f in (tmp / "final").rglob("*.ridoc"):
@@ -172,6 +174,8 @@ def exercise(tmp):
             closing=dict(ask="如何比较？", answer="先找起点。"),
         ),
     )
+    from review_fixture import accept_test_data
+    accept_test_data(old)
     run("build", old, tmp / "legacy")
     with ZipFile(tmp / "legacy/课程包.ridoc") as z:
         ms = [json.loads(z.read(n)) for n in z.namelist() if "/m_" in n]

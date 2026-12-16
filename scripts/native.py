@@ -18,6 +18,7 @@ from copy import deepcopy
 from dataclasses import dataclass
 from pathlib import Path
 
+import review
 import teaching
 from board import anchor, build_component
 from course import HERE, MARK, filehash, fingerprint, git, need, nonempty, parse, save
@@ -71,7 +72,9 @@ def math_tokens(s):
 
 
 def audit_math(text, formulas, visible, label):
-    text = re.sub(r"(?ms)^\x60{3}.*?^\x60{3}[ \t]*$|^~~~.*?^~~~[ \t]*$|\x60[^\x60\n]*\x60", "", text)
+    text = re.sub(
+        r"(?ms)^\x60{3}.*?^\x60{3}[ \t]*$|^~~~.*?^~~~[ \t]*$|\x60[^\x60\n]*\x60", "", text
+    )
     expected = Counter(
         math_tokens(next(g for g in m.groups() if g is not None)) for m in MATH.finditer(text)
     )
@@ -83,7 +86,9 @@ def audit_math(text, formulas, visible, label):
 
 
 def plain(node):
-    if node.get("type") == "codeBlock" or any(m.get("type") == "code" for m in node.get("marks", [])):
+    if node.get("type") == "codeBlock" or any(
+        m.get("type") == "code" for m in node.get("marks", [])
+    ):
         return ""
     return node.get("text", "") + "".join(plain(c) for c in node.get("content", []))
 
@@ -124,7 +129,9 @@ def experiment(data):
             render_formula_plot,
         )
 
-        artifact = render_formula_plot(spec, verifier=verify_artifact, interaction_evidence=evidence)
+        artifact = render_formula_plot(
+            spec, verifier=verify_artifact, interaction_evidence=evidence
+        )
     else:
         if spec.dimension == "3d":
             from openclass_core.services.interactive_visuals.three_program import (
@@ -254,7 +261,8 @@ def retained_views(root, archive, board, stats):
             if art.spec.engine == "parameter":
                 need(
                     any(
-                        i["from"] != i["to"] and (i["before"] != i["after"] or i["geometry_changed"])
+                        i["from"] != i["to"]
+                        and (i["before"] != i["after"] or i["geometry_changed"])
                         for i in result["interactions"]
                     ),
                     "参数拖动没有可见输出变化",
@@ -438,7 +446,9 @@ def add_lesson(archive, lesson, when):
         summary=draft["summary"],
         node_order=ids,
         branches={
-            "main": r.RidocBranch(name="main", head_node_id=ids[-1], base_node_id=c0, creation_order=0)
+            "main": r.RidocBranch(
+                name="main", head_node_id=ids[-1], base_node_id=c0, creation_order=0
+            )
         },
         current_branch="main",
         created_at=when,
@@ -473,7 +483,8 @@ def replay(archive, lessons):
             need(
                 m.assistant_source == teaching.source(lesson.draft, t)
                 and m.decision_metadata.get("dialogue_kind") == t.get("kind", "explain")
-                and m.decision_metadata.get("covered_section_ids") == ([] if idx is None else [str(idx + 1)])
+                and m.decision_metadata.get("covered_section_ids")
+                == ([] if idx is None else [str(idx + 1)])
                 and m.decision_metadata.get("user_message_origin") == "authored_learning_prompt",
                 "讲解、追问或总结与板书顺序不符",
             )
@@ -526,7 +537,9 @@ def package(path, lessons, namespace, title, when, single=False, overview=""):
     # Include the checksum member in both capacity limits before opening a volume.
     entries = r._content_entries(archive)
     revision, files = r._revision(entries)
-    checksums = r.canonical_json_bytes({"algorithm": "sha256", "revision": revision, "files": files})
+    checksums = r.canonical_json_bytes(
+        {"algorithm": "sha256", "revision": revision, "files": files}
+    )
     if (
         len(entries) + 1 > r.RIDOC_V3_MAX_ENTRIES
         or sum(map(len, entries.values())) + len(checksums) > r.RIDOC_V3_MAX_EXPANDED_BYTES
@@ -559,7 +572,9 @@ def preview(path, archive, doc, chat, lesson):
             + f'<img alt="板书插图" src="data:{record.mime_type};base64,{base64.b64encode(raw).decode()}">'
         )
 
-    content = re.sub(r'<section\b[^>]*data-board-asset-id="([^"]+)"[^>]*>', add_image, doc.content_html)
+    content = re.sub(
+        r'<section\b[^>]*data-board-asset-id="([^"]+)"[^>]*>', add_image, doc.content_html
+    )
     board = embed_visuals(content, doc, archive)
     lead_first = lesson.draft.get("_lecture_first")
     lang = teaching.language(lesson.draft) if lead_first else "zh"
@@ -570,14 +585,16 @@ def preview(path, archive, doc, chat, lesson):
         if lead_first and turn["kind"] != "followup":
             parts.append(
                 f'<section data-teaching="{turn["kind"]}"><div class="cue" role="heading" aria-level="3">'
-                f'{prompt}</div>{answer}</section>'
+                f"{prompt}</div>{answer}</section>"
             )
         else:
             label = f'<span class="tag">{follow_label}</span>' if lead_first else ""
-            parts.append(f'<details><summary>{label}{prompt}</summary>{answer}</details>')
+            parts.append(f"<details><summary>{label}{prompt}</summary>{answer}</details>")
     turns = "".join(parts)
     style, script = (
-        formula_resources() if document_formulas(doc) or any(t["formulas"] for t in chat) else ("", "")
+        formula_resources()
+        if document_formulas(doc) or any(t["formulas"] for t in chat)
+        else ("", "")
     )
     title = html.escape(doc.title)
     path.write_text(
@@ -614,27 +631,21 @@ katex.render(el.dataset.latex,el,{{displayMode:el.dataset.type==="block-math",th
     )
 
 
-def checked(root, work, inv, task, draft, code, with_preview):
+def checked(root, work, inv, task, draft, code, plan):
     key = task["id"]
     dest = work / "checks" / key
     dest.mkdir(exist_ok=True, parents=True)
     path, receipt, html_path = dest / "lesson.ridoc", dest / "check.json", dest / "preview.html"
-    images = []
-    for vis in draft.get("visuals", {}).values():
-        if "image" in vis:
-            img = (work / vis["image"]).resolve()
-            need(img.is_relative_to(work), "图片须在批次目录内")
-            images.append(filehash(img))
-    stamp = fingerprint([code, task["task_sha256"], draft, images])
+    review_input = review.stamp(work, task, plan)
+    stamp = fingerprint([code, task["task_sha256"], draft, review_input])
     if path.is_file() and receipt.is_file():
         saved = parse(receipt)
         if (
             saved["input"] == stamp
             and saved["sha256"] == filehash(path)
-            and (
-                not with_preview
-                or (html_path.is_file() and saved.get("preview") == filehash(html_path))
-            )
+            and saved.get("review_input") == review_input
+            and html_path.is_file()
+            and saved.get("preview") == filehash(html_path)
         ):
             archive = r.read_ridoc_v3(path)
             board = branch_replay(archive, archive.package.lesson_order[0])["document"]
@@ -649,15 +660,15 @@ def checked(root, work, inv, task, draft, code, with_preview):
     retained_views(root, restored, doc, lesson.stats)
     info = {
         "input": stamp,
+        "review_input": review_input,
         "sha256": filehash(path),
         "version": restored.manifest["spec_version"],
         "board_math": len(document_formulas(doc)),
         "chat_math": sum(len(t["formulas"]) for t in chat),
         "visuals": lesson.stats,
     }
-    if with_preview:
-        preview(html_path, restored, doc, chat, lesson)
-        info["preview"] = filehash(html_path)
+    preview(html_path, restored, doc, chat, lesson)
+    info["preview"] = filehash(html_path)
     save(receipt, info)
     return lesson, path, info
 
@@ -717,6 +728,7 @@ def deliver(root, work, args, inv, plan, ready, failures):
                 "board.py",
                 "citations.py",
                 "teaching.py",
+                "review.py",
             )
         ),
     ]
@@ -730,7 +742,11 @@ def deliver(root, work, args, inv, plan, ready, failures):
     for task, draft in ready:
         key = task["id"]
         try:
-            lesson, path, info = checked(root, work, inv, task, draft, code, args.cmd == "check")
+            if args.cmd == "build":
+                review.require_pass(work, task, plan)
+            lesson, path, info = checked(root, work, inv, task, draft, code, plan)
+            if args.cmd == "build":
+                review.require_pass(work, task, plan)
             report = {
                 "order": task["order"],
                 "id": key,
@@ -741,7 +757,11 @@ def deliver(root, work, args, inv, plan, ready, failures):
                 "lectures": sum(t.get("kind", "explain") == "explain" for _, t in lesson.turns()),
                 "package": task.get("package", "all"),
                 "turns": sum(1 for _ in lesson.turns()),
-                "script": ["C0", "C", *["M." + t.get("kind", "explain") for _, t in lesson.turns()]],
+                "script": [
+                    "C0",
+                    "C",
+                    *["M." + t.get("kind", "explain") for _, t in lesson.turns()],
+                ],
                 "followups": sum(t.get("kind") == "followup" for _, t in lesson.turns()),
                 "visuals": [v["engine"] for v in lesson.stats.values()],
                 "notes": [note for v in lesson.stats.values() for note in v.get("notes", [])],
@@ -768,7 +788,7 @@ def deliver(root, work, args, inv, plan, ready, failures):
     save(work / "last-run.json", {"commit": commit, "passed": details, "remaining": failures})
     if not lessons or (failures and not getattr(args, "partial", False)):
         raise ValueError(f"未通过 {list(failures)}，详见 {work / 'last-run.json'}")
-    if args.cmd == "check":
+    if args.cmd in ("check", "review"):
         return {
             "passed": len(lessons),
             "preview": str(work / "checks" / "<id>" / "preview.html"),
@@ -866,10 +886,15 @@ def deliver(root, work, args, inv, plan, ready, failures):
         ]
         for row, ls in zip(details, lessons):
             group_name = plan.get("packages", {}).get(row["package"])
-            guide += [(group_name + " · " if group_name else "") + row["title"], ls.draft["summary"]]
+            guide += [
+                (group_name + " · " if group_name else "") + row["title"],
+                ls.draft["summary"],
+            ]
             for i, section in enumerate(ls.draft["sections"], 1):
                 count = sum(t.get("kind") == "followup" for t in section["turns"])
-                guide.append(f"  {i}. {section['title']}（{len(section['turns']) - count} 段主讲，{count} 次追问）")
+                guide.append(
+                    f"  {i}. {section['title']}（{len(section['turns']) - count} 段主讲，{count} 次追问）"
+                )
             guide += ["  " + ls.draft["closing"]["ask"], ""]
         if failures:
             guide += ["进度版，缺少 " + "、".join(failures), ""]

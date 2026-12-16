@@ -1,10 +1,10 @@
 # OpenClass Course plugin privacy notice
 
-Applies to the OpenClass Course desktop plugin and its bundled [open-source skill](https://github.com/Qianhao-Li/openclass-course-skill), maintained by [Qianhao-Li](https://github.com/Qianhao-Li). Updated December 13, 2026.
+Applies to the OpenClass Course desktop plugin and its bundled [open-source skill](https://github.com/Qianhao-Li/openclass-course-skill), maintained by [Qianhao-Li](https://github.com/Qianhao-Li). Updated December 16, 2026.
 
 ## What the plugin handles
 
-You choose the books, lesson notes, exercises, answers or course archives to work with. The agent may use their contents and your teaching instructions to produce a lesson plan, a Board and teaching dialogues. The local tools use file paths, names, hashes, page references, outlines, extracted text and rendered pages to locate sources, check coverage and resume work. They save drafts, previews, validation results and course files in the working and output directories.
+You choose the books, lesson notes, exercises, answers or course archives to work with. The agent may use their contents and your teaching instructions to produce a lesson plan, a Board and teaching dialogues. The local tools use file paths, names, hashes, page references, outlines, extracted text and rendered pages to locate sources, check coverage and resume work. Authoring files include drafts, previews and validation results. Private review records include source locations, reviewer identifiers, findings and revision history. Keep these in the author workspace. The host may provide selected originals, course content and findings to a separate reviewer under the same authorization.
 
 A course can contain teaching dialogue, source titles and references, images, interactive resources and author information. Conversion to an Agent Package preserves the original course members, including retained history. Inspect an export for names, private messages and material you cannot distribute before sharing it.
 

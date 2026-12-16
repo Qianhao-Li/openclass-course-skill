@@ -80,6 +80,8 @@ def test_intent(tmp):
     assert arrange(w, mode="separate")["packages"] == {"s1": 2, "s2": 1}
     draft(w)
     out = tmp / "independent"
+    from review_fixture import accept_test_data
+    accept_test_data(w)
     assert run("build", w, out)["packages"] == 2
     assert not (out / "课程包.ridoc").exists()
     for n, count in (("s1", 2), ("s2", 1)):
@@ -98,6 +100,8 @@ def test_intent(tmp):
     assert len(get(w / "plan.json")["lessons"][0]["sources"]) == 2
     assert len(run("status", w)["remaining"]) == 2
     draft(w)
+    from review_fixture import accept_test_data
+    accept_test_data(w)
     assert run("build", w, tmp / "combined")["packages"] == 1
     assert (
         arrange(
