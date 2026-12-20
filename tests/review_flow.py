@@ -10,7 +10,7 @@ from review_fixture import request, submit_inventory
 def exercise(tmp):
     w = tmp / "w"
     put(tmp / "sample.md", "# Examples\n## A\nTwo plus two\n## B\nThree plus three\n")
-    run("discover", w, tmp / "sample.md", "--brief", "Show the reasoning")
+    run("discover", w, "--purpose", "personal", tmp / "sample.md", "--brief", "Show the reasoning")
     assert arrange(w)["lessons"] == 2
     draft(w)
     k, k2 = [s["id"] for s in get(w / "plan.json")["lessons"]]

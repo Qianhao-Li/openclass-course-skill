@@ -733,6 +733,7 @@ def deliver(root, work, args, inv, plan, ready, failures):
                 "citations.py",
                 "teaching.py",
                 "review.py",
+                "publication.py",
             )
         ),
     ]
@@ -859,6 +860,7 @@ def deliver(root, work, args, inv, plan, ready, failures):
                 "title": title,
                 "reader_commit": commit,
                 "mode": plan.get("mode", "manual"),
+                "purpose": args.purpose,
                 "packages": volumes,
                 "lessons": details,
                 "remaining": list(failures),

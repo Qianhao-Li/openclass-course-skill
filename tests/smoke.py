@@ -47,7 +47,7 @@ page.save()""",
     source = tmp / "practice.md"
     source.write_text("Double 4. Explain the rule.")
     w = tmp / "batch"
-    assert json.loads(run("intake", w, pdf, source))["s1"]["bookmarks"] == 1
+    assert json.loads(run("intake", w, "--purpose", "personal", pdf, source))["s1"]["bookmarks"] == 1
     run("pages", w, "s1", 1)
     assert "doubled" in (w / "pages/s1/1.txt").read_text()
     assert (w / "pages/s1/1.png").is_file()

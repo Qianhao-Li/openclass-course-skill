@@ -6,7 +6,7 @@ Turn a textbook, a selection of problems or a learning goal into **editable Open
 
 ## OpenClass Course desktop plugin
 
-[官网安装与教程 / Install and learn](https://open-classes.com/plugin) · [制课插件 / Desktop plugin](https://github.com/Qianhao-Li/openclass-course-plugin#openclass-course) · [独立 Skill ZIP / Standalone skill](https://github.com/Qianhao-Li/openclass-course-skill/releases/download/v1.5.0/openclass-course.zip)
+[官网安装与教程 / Install and learn](https://open-classes.com/plugin) · [制课插件 / Desktop plugin](https://github.com/Qianhao-Li/openclass-course-plugin#openclass-course) · [独立 Skill ZIP / Standalone skill](https://github.com/Qianhao-Li/openclass-course-skill/releases/download/v1.6.0/openclass-course.zip)
 
 [Qianhao-Li](https://github.com/Qianhao-Li) maintains the skill bundled in the OpenClass Course plugin. The plugin uses local tools to build and reopen RIDOC courses, inspect lesson sequences and convert selected courses to Agent Packages. It requires a desktop environment with local command execution. No OpenClass account is needed to build a course locally.
 
@@ -16,9 +16,22 @@ For help, [open a GitHub issue](https://github.com/Qianhao-Li/openclass-course-s
 
 桌面插件使用本地工具生成课程、检查教学顺序并转换交换包。请查看[插件隐私说明](PLUGIN-PRIVACY.md)和[官网服务条款](https://open-classes.com/terms)。[问题反馈](https://github.com/Qianhao-Li/openclass-course-skill/issues)对外公开，请先移除个人信息和私有资料。
 
+## 1.6.0 · 先确认用途 / Choose the audience first
+
+新建课程先确认**个人学习**或**公共传播**。用途不明会先问，得到明确选择才开始。两种用途都支持教材、题库和学习目标。只读已有课程无需选择。这里介绍独立 Skill，桌面插件的功能以其内置版本为准。
+
+- **个人学习**　“只给我自己复习。按书中各节和配套题的顺序逐项讲解，给题干标页码。”
+- **公共传播**　“准备给班里的学生用。以允许处理的资料确定能力和难度，重新设计讲解、练习和可操作实验，检查每项能力都能用新题验证。先交本地课程包。”
+
+公共课把来源和可传播内容分开。受限例题要有新题和检验，图示与实验要有对应的可见内容。可复用材料保留必要署名。逐课核查后再检查整套编排、复用范围和导出内容。详见[公共课流程与示例](references/publication.md)。这些检查辅助作者判断，不提供法律保证。生成课程不会自动发布。
+
+New courses require an explicit choice between private study and sharing with others. With textbooks, finite problem sets or a goal, public authoring maps learning outcomes to fresh examples, exercises, visuals and experiments. Reviewers check the actual replacements and course-wide use of sources. Required credits remain visible. Publishing is a separate action.
+
+For command-line use pass `--purpose personal` or `--purpose public` to `discover` or `intake` after the user confirms. Without a choice, the command returns `ask_user` and exits with code 3 before opening new sources. See the [public workflow](references/publication.md) for the new `audit` step.
+
 ## 1.5.0 · 三种起点与逐课标签 / Three ways to plan a course
 
-教材按目录。题库按知识和方法的先修关系编排，先讲基础与例题，再做变式，最后安排综合迁移和独立验收。目标驱动从结课任务和达标标准倒推，按学习者的缺口补齐子能力，可以没有附件。两种新模式都交付课程总包、按模块编号的逐课文件夹和可点击的学习路线。详细流程见[课程设计](references/design.md)。
+个人学习可按教材目录。题库按知识和方法的先修关系编排，先讲基础与例题，再做变式，最后安排综合迁移和独立验收。目标驱动从结课任务和达标标准倒推，按学习者的缺口补齐子能力，可以没有附件。两种新模式都交付课程总包、按模块编号的逐课文件夹和可点击的学习路线。详细流程见[课程设计](references/design.md)。
 
 > 用这四年的高考数学题和模拟题做课。逐卷清点小问，分批解题核验，合并真重复，保留变式。按先修关系讲解，最后留新题独立检验。先给课表和题量统计，隐藏学生端出处。
 
@@ -26,7 +39,7 @@ For help, [open a GitHub issue](https://github.com/Qianhao-Li/openclass-course-s
 
 每节都由制课 Agent 按内容选标签，例如「用切线判断变化趋势 #导数 #切线」。标签同时写入课名和 RIDOC 元数据。多词标签可写成 #[Linear algebra]。发布后在社区点标签，或搜索 #导数。在工作空间选中单节课，使用“编辑课节标签”修改并预览课名。已发布版本保持原样，提交并发布新版本后读者才能看到修改。
 
-With a book, follow its table of contents. With a finite set of problems, inventory and solve them in batches, preserve variants and build a prerequisite sequence from examples to independent assessment. With a goal, work backwards from a measurable final task, then teach the missing skills in order. The last two modes include numbered module folders and an offline learning path. Each lesson carries its own reviewed hashtags in both its title and its RIDOC metadata. [Design guide](references/design.md).
+For private study, follow the book’s table of contents. With a finite set of problems, inventory and solve them in batches, preserve variants and build a prerequisite sequence from examples to independent assessment. With a goal, work backwards from a measurable final task, then teach the missing skills in order. The last two modes include numbered module folders and an offline learning path. Each lesson carries its own reviewed hashtags in both its title and its RIDOC metadata. [Design guide](references/design.md).
 
 [1.4.0 Skill](https://github.com/Qianhao-Li/openclass-course-skill/releases/tag/v1.4.0) · [1.4.0 Plugin](https://github.com/Qianhao-Li/openclass-course-plugin/releases/tag/v1.4.0)
 
@@ -62,7 +75,7 @@ For another client, install the same folder in its supported skills directory or
 
 ## 从零开始制作课程 / Start with your materials
 
-提供资料和一句需求即可，无需 OpenClass 账号或预制目录。Agent 先看教材目录和正文、项目 README 与教学文件，再按实际教学小节列出课表。没有教学目录时，Agent 会根据内容和学习目标组织课程。原件目录和课程计划分开保存，每课可追溯至原页或项目文件。
+提供资料和一句需求即可，无需 OpenClass 账号或预制目录。确认用途后，个人学习模式会查看教材目录和正文、项目 README 与教学文件，再按实际教学小节列出课表。没有教学目录时，Agent 会根据内容和学习目标组织课程。原件目录和课程计划分开保存，每课可追溯至原页或项目文件。
 
 - **整本制作**　“为初学者讲完这本书，每个最小教学小节一课，附上逐步讲解和难点追问。”
 - **分别制作**　“两本书分别做成两套课，保留各自顺序。”
@@ -71,9 +84,9 @@ For another client, install the same folder in its supported skills directory or
 - **项目学习**　“按这个 GitHub 教学仓库的课程顺序制作全套课。”对软件项目可以指定“沿调用链讲清实现，并用测试验证每一步。”
 - **先看规划**　“只给我课表、预计课数和来源位置，先不写课。”
 
-如果只给了两本独立教材并说“帮我制课”，Agent 会先问是分开、融合还是指定主教材。回答后在同一对话继续。已确认编排和出处后即可批量制作。项目地址使用 HTTPS 仓库根链接或本地目录。首次获取链接需要联网，仅读取授权快照中的支持文件，不运行项目代码。扫描件由 Agent 查看原页，受限或缺失的资料会单列说明。
+如果只给了两本独立教材并说“帮我制课”，Agent 会先确认用途，再问是分开、融合还是指定主教材。回答后在同一对话继续。已确认编排和出处后即可批量制作。项目地址使用 HTTPS 仓库根链接或本地目录。首次获取链接需要联网，仅读取授权快照中的支持文件，不运行项目代码。扫描件由 Agent 查看原页，受限或缺失的资料会单列说明。
 
-Attach your files or provide a GitHub repository and say what learners should achieve. No prebuilt syllabus or platform upload is required. The agent checks the original hierarchy, asks about consequential ambiguity, then maps the smallest teachable units to lessons. Ask for separate courses, one integrated course, a primary source with supplements or a custom path. For an outline only, say so explicitly.
+Attach your files or provide a GitHub repository and say what learners should achieve. No prebuilt syllabus or platform upload is required. Once the audience is confirmed, the agent checks the original hierarchy, asks about consequential ambiguity, then maps the smallest teachable units to lessons. Ask for separate courses, one integrated course, a primary source with supplements or a custom path. For an outline only, say so explicitly.
 
 ### 先讲后问 / Teach first, then follow up
 
@@ -87,13 +100,13 @@ The teacher opens each board section. A student may then ask one or more targete
 
 ### 出处由创作者决定 / Choose which sources learners see
 
-制课前，Agent 会确认学生应看到哪些出处。已经说清的选择会直接采用。只说“部分显示”时，Agent 会追问具体内容。题干、答案和解析可以分开处理，也可以限定书名、页码、题号、章节或图表。
+用户明确用途后，Agent 会确认学生应看到哪些可选出处。许可或引用要求的署名需保留。已经说清的选择会直接采用。只说“部分显示”时，Agent 会追问具体内容。题干、答案和解析可以分开处理，也可以限定书名、页码、题号、章节或图表。
 
 - **全部显示**　“各段标明参考资料，题目、答案、解析分别标明对应的书名和页码。”
 - **部分显示**　“只给《五三高考》的题干标书名和页码，答案与解析照常讲，不标出处。”
 - **不显示**　“学生看到的课里不标任何出处。备课时照常核对原题和答案。”
 
-The agent confirms whether learners should see all, selected or no citations. For a partial choice, specify the content and details to show. For example, cite the book and page for questions only. Answer keys and solution notes remain available for author verification without exposing their locations to learners. Keep the author workspace private.
+The agent confirms which optional references to show. Required attribution remains visible. For a partial choice, specify the content and details to show. For example, cite the book and page for questions only. Answer keys and solution notes remain available for author verification without exposing their locations to learners. Keep the author workspace private.
 
 [出处规则与课稿示例 / Citation examples](references/citations.md)
 
@@ -118,6 +131,7 @@ python3 scripts/course.py setup
 python3 scripts/course.py doctor
 python3 tests/smoke.py
 python3 tests/review_flow.py
+python3 tests/publication.py
 ```
 
 Initial setup downloads pinned public revisions of [OpenClass Studio](https://github.com/Qianhao-Li/openclass-studio) and [Agent Package Specification](https://github.com/Qianhao-Li/agent-package-spec), their dependencies and Chromium. It uses the user cache, normally `~/.cache/openclass-course`. An existing prepared Studio checkout can be selected with `OPENCLASS_ROOT`. Use `XDG_CACHE_HOME` to select another cache root. On a minimal Linux installation install the system libraries required by Playwright. The build and inspection tools run locally after setup. No private repository, OpenClass account or provider key is required to build a course.

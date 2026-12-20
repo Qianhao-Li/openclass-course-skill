@@ -48,7 +48,7 @@ def blueprint():
 
 def goal(tmp):
     w = tmp / "intent"
-    run("discover", w, "--mode", "goal", "--brief", "I want to compare two prices.")
+    run("discover", w, "--purpose", "personal", "--mode", "goal", "--brief", "I want to compare two prices.")
     spec = blueprint()
 
     def plan(code=0, **kwargs):
@@ -93,7 +93,7 @@ def papers(tmp):
             sources / f"{2023 + i}.txt",
             "".join(f"{j}. Add {0 if j == 1 else i * 25 + j} and 3.\n" for j in range(1, 26)),
         )
-    run("discover", w, sources, "--mode", "problems", "--brief", "Study the four papers.")
+    run("discover", w, "--purpose", "personal", sources, "--mode", "problems", "--brief", "Study the four papers.")
     q = run("queue", w)
     assert q["count"] == q["pending"] == 100 and len(q["next"]) == 12 and len(q["similar"]) == 3, q
     assert len(run("queue", w, "--limit", "8")["next"]) == 8

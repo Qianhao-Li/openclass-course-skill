@@ -19,6 +19,43 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,79}")
 MARK = re.compile(r"\[\[visual:([A-Za-z0-9_-]+)\]\]")
+PURPOSES = ("personal", "public")
+PURPOSE_QUESTION = (
+    "这批课是仅供自己学习，还是要提供给他人学习？"
+    "请选择个人学习（按资料学习）或公共传播（含授课、分享或销售，按目标创作替代内容）。"
+)
+
+
+def purpose_gate(args):
+    """Run before the picker, file access, network fetches or loading Studio."""
+    if args.cmd in ("discover", "intake"):
+        selections = set(args.purpose or [])
+        purpose = selections.pop() if len(selections) == 1 else None
+    elif hasattr(args, "work"):
+        work = args.work.resolve()
+        records = [
+            parse(work / name)
+            for name in ("sources.json", "intent.json", "plan.json")
+            if (work / name).is_file()
+        ]
+        choices = [r["purpose"] for r in records if "purpose" in r]
+        purpose = choices[0] if choices else None
+        need(all(p == purpose for p in choices), "用途有变，请保留原批次，按新用途另建批次")
+    else:
+        return
+    if purpose not in PURPOSES:
+        print(
+            json.dumps(
+                {
+                    "status": "ask_user",
+                    "questions": [PURPOSE_QUESTION],
+                    "message": PURPOSE_QUESTION,
+                },
+                ensure_ascii=False,
+            )
+        )
+        raise SystemExit(3)
+    return purpose
 
 
 def need(ok, message):
@@ -181,9 +218,10 @@ return paths as text"""
     return [Path(x) for x in r.stdout.rstrip("\n").split(chr(30))]
 
 
-def intake(work, files, brief=None, mode=None):
+def intake(work, files, purpose, brief=None, mode=None):
     from teaching import STYLE
 
+    need(purpose in PURPOSES, PURPOSE_QUESTION)
     need(
         not (work / "sources.json").exists(),
         "已有资料清单，续做请用 status。新批次使用新的工作目录。",
@@ -241,6 +279,7 @@ def intake(work, files, brief=None, mode=None):
         work / "sources.json",
         {
             "batch": uuid.uuid4().hex,
+            "purpose": purpose,
             "teaching_style": STYLE,
             "created_at": datetime.now(timezone.utc).isoformat(),
             "files": sources,
@@ -312,6 +351,13 @@ def tasks(work):
         raise ValueError("先核对 structure.json、处理 planning.json 中的问题并运行 arrange。")
     inventory, plan = parse(work / "sources.json"), parse(work / "plan.json")
     guard(work, plan)
+    purpose = inventory.get("purpose", plan.get("purpose"))
+    need(purpose in PURPOSES, PURPOSE_QUESTION)
+    if purpose == "public":
+        need(
+            plan.get("publication") and plan.get("planning_hash") and plan.get("chapters"),
+            "公共课请通过 discover、arrange 生成目标与替代清单",
+        )
     need(
         nonempty(plan["title"]) and nonempty(plan["brief"]) and plan["lessons"],
         "请填写课程名、需求和课次",
@@ -326,7 +372,7 @@ def tasks(work):
         )
         if not row["sources"]:
             need(
-                plan.get("mode") in {"problems", "goal"}
+                (purpose == "public" or plan.get("mode") in {"problems", "goal"})
                 and plan.get("chapters")
                 and row.get("design", {}).get("origin") == "original"
                 and nonempty(row["design"].get("exercise")),
@@ -355,12 +401,33 @@ def tasks(work):
             refs.append({**ref, "title": src["title"], "sha256": src["sha256"]})
         task = {**row, "sources": refs, "brief": plan["brief"], "batch": inventory["batch"]}
         task["source_display"] = plan["source_display"]
+        task["purpose"] = purpose
+        if purpose == "public":
+            task["publication"] = {
+                "audience": plan["publication"]["audience"],
+                "materials": {
+                    k: plan["publication"]["materials"][k]
+                    for k in row["items"]
+                    if k in plan["publication"]["materials"]
+                },
+            }
         if style := inventory.get("teaching_style") or plan.get("teaching_style"):
             task["teaching_style"] = style
-        task["task_sha256"] = fingerprint(task)
+        # An explicitly confirmed pre-1.6 personal batch can keep its existing drafts.
+        if purpose == "personal" and "purpose" not in inventory:
+            task["task_sha256"] = fingerprint({k: v for k, v in task.items() if k != "purpose"})
+        else:
+            task["task_sha256"] = fingerprint(task)
         task["order"] = order
         by_id[key.casefold()] = task
     return inventory, plan, list(by_id.values())
+
+
+def write_tasks(work, rows):
+    from publication import author_view
+
+    for row in rows:
+        save(work / "tasks" / (row["id"] + ".json"), author_view(row))
 
 
 def check_text(s):
@@ -439,6 +506,7 @@ def run(args, root):
         files = intake(
             work,
             args.files + (pick() if args.pick else []),
+            args.purpose,
             args.brief,
             getattr(args, "mode", None),
         )
@@ -451,11 +519,22 @@ def run(args, root):
         index = scan(work, inventory)
         mode = inventory.get("design_mode")
         if not (work / "intent.json").exists():
-            intent = {"brief": inventory.get("brief", ""), "roles": {}, "source_display": None}
+            intent = {
+                "brief": inventory.get("brief", ""),
+                "roles": {},
+                "source_display": None,
+                "purpose": args.purpose,
+            }
+            if args.purpose == "public":
+                intent["publication"] = {
+                    "audience": "",
+                    "inputs": dict.fromkeys(inventory["files"], ""),
+                    "materials": {},
+                }
+            if mode or args.purpose == "public":
+                intent["design"] = {"learner": "", "target": "", "modules": [], "final": {}}
             if mode:
-                intent.update(
-                    mode=mode, design={"learner": "", "target": "", "modules": [], "final": {}}
-                )
+                intent.update(mode=mode)
                 if mode == "goal" and not inventory["files"]:
                     intent["source_display"] = {"mode": "none"}
             save(
@@ -475,9 +554,12 @@ def run(args, root):
                 },
             )
         return {
+            "purpose": args.purpose,
             "sources": index,
             "structure": str(work / "structure.json"),
-            "next": "按 references/design.md 填写教学设计并运行 arrange"
+            "next": "按 references/publication.md 提炼目标、安排替代并运行 arrange"
+            if args.purpose == "public"
+            else "按 references/design.md 填写教学设计并运行 arrange"
             if mode
             else "Review the materials. Confirm course structure and source visibility with the author, then run arrange.",
             **({"queue": problems.queue(work, inventory)} if mode == "problems" else {}),
@@ -500,8 +582,7 @@ def run(args, root):
         if info["status"] != "ready":
             return info
         _, _, rows = tasks(work)
-        for row in rows:
-            save(work / "tasks" / (row["id"] + ".json"), row)
+        write_tasks(work, rows)
         return {**info, "tasks": str(work / "tasks")}
     if args.cmd == "pages":
         return pages(work, args.source, args.numbers, args.scale)
@@ -526,18 +607,19 @@ def run(args, root):
     if plan["source_display"]["mode"] != "all":
         review_text(plan["title"], plan.get("overview"), *plan.get("packages", {}).values())
     if args.cmd == "plan":
-        for t in rows:
-            save(work / "tasks" / (t["id"] + ".json"), t)
+        write_tasks(work, rows)
         return {"planned": len(rows), "tasks": str(work / "tasks")}
     selected = set(getattr(args, "ids", []))
     if args.cmd in ("review", "inventory", "record"):
         selected = {args.lesson}
     need(selected <= {t["id"] for t in rows}, "未知课次")
+    import publication
     import review
 
     if args.cmd in ("inventory", "record"):
         task = next(t for t in rows if t["id"] == args.lesson)
         return review.submit(work, task, plan, args)
+    restricted = publication.restricted_text(plan) if args.purpose == "public" else set()
     ready, failures = [], {}
     for task in rows:
         key = task["id"]
@@ -548,21 +630,39 @@ def run(args, root):
             need(f.is_file(), "待撰写")
             draft = compile_draft(parse(f), task)
             validate(draft, task)
-            ready.append((task, render(task, draft)))
+            if task["purpose"] == "public":
+                publication.validate_content(task, draft)
+            result = render(task, draft)
+            if task["purpose"] == "public":
+                publication.add_credits(task, result)
+                publication.check_reuse(task, result, plan, restricted)
+            ready.append((task, result))
         except (ValueError, KeyError, IndexError, TypeError, AttributeError) as e:
             failures[key] = str(e)
-    if args.cmd == "status":
+    if args.cmd == "status" or args.cmd == "audit":
         reviews = {t["id"]: review.state(work, t, plan) for t, _ in ready}
+        complete = not (failures or plan.get("unresolved")) and all(
+            v == "pass" for v in reviews.values()
+        )
+        public = args.purpose == "public"
+        if args.cmd == "audit":
+            need(public and complete, "公共课请先完成全部课节和独立审阅")
+            return publication.audit(work, plan, rows, args.file)
+        audited = public and complete and publication.approved(work, plan, rows)
         return {
+            "purpose": args.purpose,
+            **({"course_audit": "pass" if audited else "pending"} if public else {}),
             "planned": len(rows),
             "structure_ready": [t["id"] for t, d in ready],
             "remaining": failures,
             "reviews": reviews,
             "approved": [k for k, value in reviews.items() if value == "pass"],
             "deferred_questions": list(plan.get("unresolved", {})),
-            "ready_to_build": not (failures or plan.get("unresolved"))
-            and all(v == "pass" for v in reviews.values()),
+            "ready_to_build": complete and (not public or audited),
         }
+    if args.cmd == "build" and args.purpose == "public":
+        need(not args.partial, "公共课须完整审阅，请用 check 查看未完稿")
+        need(publication.approved(work, plan, rows), "请先用 audit 完成当前版本整套传播审阅")
     if args.cmd == "build" and plan.get("unresolved"):
         need(args.partial, "题库仍有未解决题目，请先核实或使用 --partial 交付进度版")
     if failures and args.cmd == "build" and not args.partial:
@@ -607,11 +707,18 @@ def main():
         "review",
         "inventory",
         "record",
+        "audit",
         "build",
     ):
         p = sub.add_parser(cmd)
         p.add_argument("work", type=Path)
         if cmd in ("intake", "discover"):
+            p.add_argument(
+                "--purpose",
+                action="append",
+                choices=PURPOSES,
+                help="Explicit user choice, no default",
+            )
             p.add_argument("--pick", action="store_true")
             p.add_argument("files", nargs="*")
             p.add_argument("--brief", help="User request in its original language")
@@ -639,6 +746,8 @@ def main():
             p.add_argument("--response", help="Changes or source evidence since the prior review")
         if cmd in ("inventory", "record"):
             p.add_argument("file", type=Path)
+        if cmd == "audit":
+            p.add_argument("file", type=Path, nargs="?", help="Completed course-wide review")
         if cmd == "build":
             p.add_argument("output", type=Path)
             p.add_argument("--partial", action="store_true")
@@ -650,6 +759,7 @@ def main():
         return
     if args.cmd in ("inspect", "convert"):
         return reader(args)
+    args.purpose = purpose_gate(args)
     root = None
     if (
         args.cmd in ("doctor", "check", "review", "build", "pages")

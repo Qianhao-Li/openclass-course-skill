@@ -14,6 +14,7 @@ CATEGORIES = (
     "wrong_answers",
     "unexplained_sections",
     "visual_issues",
+    "publication_issues",
     "other_issues",
 )
 CHECKS = (
@@ -161,6 +162,9 @@ def prepare(work, task, plan, inv, draft, args):
             "visibility": task["source_display"],
             "tags": task.get("tags", []),
         }
+        if task.get("purpose") == "public":
+            req["publication"] = task["publication"]
+            req["public_work"] = draft.get("public_work", {})
         if "design" in task:
             design = task["design"]
             req["assignment"] = {
@@ -176,6 +180,9 @@ def prepare(work, task, plan, inv, draft, args):
             }
         req["request"] = fingerprint(req)
         examples = req.get("assignment", {}).get("problems") or [{"ref": 1 if sources else 0}]
+        if "publication" in req:
+            examples = [{"ref": 0, "material": name} for name in req["publication"]["materials"]]
+            examples.append({"ref": 0, "material": None})
         # Provide only the scope and originals for the first pass, never pre-populate labels.
         save(
             folder / "sources-only.json",
@@ -185,6 +192,7 @@ def prepare(work, task, plan, inv, draft, args):
                 "subject": args.subject,
                 "scope": task.get("goal", task["brief"]),
                 **({"assignment": req["assignment"]} if "assignment" in req else {}),
+                **({"publication": req["publication"]} if "publication" in req else {}),
                 "sources": sources,
                 "inventory_template": {
                     "request": req["request"],
@@ -232,6 +240,7 @@ def validate_inventory(req, inv):
     assignment = req.get("assignment", {})
     expected = {p["question"]: p["ref"] for p in assignment.get("problems", [])}
     covered = set()
+    materials = set()
     need(isinstance(inv["entries"], list) and inv["entries"], "须从原件独立列题或知识点")
     for row in inv["entries"]:
         need(
@@ -245,10 +254,22 @@ def validate_inventory(req, inv):
             "清单缺题号、原件位置、独立解答或条目重名",
         )
         labels.add(row["label"])
+        if "publication" in req:
+            material = row["material"]
+            need(
+                material is None or material in req["publication"]["materials"],
+                "未知的传播教学条目",
+            )
+            materials.add(material)
         if "question" in row:
             need(expected.get(row["question"]) == row["ref"], "题目与原件定位不符")
             covered.add(row["question"])
     need(covered == expected.keys(), "原题清单未核全")
+    if "publication" in req:
+        need(
+            materials == {None, *req["publication"]["materials"]},
+            "请核对所有替代或授权条目以及自拟验收题",
+        )
 
 
 def form(req):
@@ -266,6 +287,11 @@ def form(req):
         "checks": dict.fromkeys(
             CHECKS
             + (("topic_tags",) if req.get("tags") else ())
+            + (
+                ("equivalence", "originality_and_rights", "required_credits")
+                if "publication" in req
+                else ()
+            )
             + (("progression", "goal_evidence") if "assignment" in req else ()),
             "",
         ),
@@ -314,6 +340,14 @@ def validate_report(req, report):
                     expected = {i for i, s in enumerate(req["sections"], 1) if k in s["items"]}
                     need(not passed or set(indices) == expected, f"{k} 与课稿板书和主讲映射不符")
                     continue
+                if passed and "publication" in req:
+                    entry = next(e for e in req["inventory"]["entries"] if e["label"] == k)
+                    material = entry["material"]
+                    if material:
+                        need(
+                            any(material in req["sections"][i - 1]["items"] for i in indices),
+                            f"{material} 审阅证据须指向替代材料所在的板书",
+                        )
                 evidence = evidence["evidence"]
             need(nonempty(evidence), f"{field} {k} 缺实际核对结果")
 

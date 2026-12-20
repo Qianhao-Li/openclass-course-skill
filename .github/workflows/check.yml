@@ -31,3 +31,5 @@ jobs:
         run: python3 tests/review_flow.py
       - name: Check problem sets, goal planning and tagged modules
         run: python3 tests/design.py
+      - name: Verify purpose, replacement content, credits and course-wide review
+        run: python3 tests/publication.py

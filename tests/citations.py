@@ -14,13 +14,13 @@ def test_author_choice(tmp):
     put(main, "# Rates\n## Percent\nSolve the example.")
     put(support, "# Answers\n## Percent\n75 percent.")
     solo = tmp / "single"
-    run("discover", solo, main, "--brief", "一节一课")
+    run("discover", solo, "--purpose", "personal", main, "--brief", "一节一课")
     assert run("arrange", solo, code=3)["status"] == "ask_user"
     assert run("status", solo, code=3)["status"] == "ask_user"
     assert not (solo / "plan.json").exists() and not (solo / "tasks").exists()
     # Even older manual plans cannot silently publish their raw source metadata.
     manual = tmp / "manual"
-    run("intake", manual, main)
+    run("intake", manual, "--purpose", "personal", main)
     put(
         manual / "plan.json",
         dict(
@@ -34,7 +34,7 @@ def test_author_choice(tmp):
     assert run("plan", manual, code=3)["status"] == "ask_user"
     assert not (manual / "tasks").exists()
     w = tmp / "batch"
-    run("discover", w, main, support, "--brief", "为初中生制作一套课")
+    run("discover", w, "--purpose", "personal", main, support, "--brief", "为初中生制作一套课")
     assert len(run("arrange", w, code=3)["questions"]) == 2
     assert arrange(w, 3, source_display={"mode": "none"})["status"] == "ask_user"
     unknown = arrange(w, 3, mode="separate", source_display={"mode": "partial"})
@@ -160,6 +160,7 @@ def test_visibility(tmp):
     run(
         "discover",
         w,
+        "--purpose", "personal",
         tmp / "PRIVATE-QUESTION.pdf",
         tmp / "PRIVATE-KEY.pdf",
         "--brief",

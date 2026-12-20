@@ -1,5 +1,7 @@
 # 从一组试题或学习目标设计课程
 
+新批次先按 [用途确认](../SKILL.md) 提问或记录明确选择。下列命令示例只用于已选个人学习。公共传播可用同样的题库分析与目标设计，改传 `--purpose public` 并按 [公共课流程](publication.md) 替换材料和验收，公共题库不自动将原题编进课节。
+
 ## 选路与边界
 
 - 有完整教材，用户希望按书学，沿用 [教材规划](planning.md)。即使教材含大量练习也按原目录。给的是若干真题、模拟卷、错题、竞赛题或散题，希望学会解决这类题，选 problems。明确要求逐卷按题号讲时可用原目录 single / separate / custom。以想完成的任务、考试能力、项目或技能为起点，选 goal，资料可有可无。题目和目标并存，按用户希望的组织主线选一种。
@@ -7,8 +9,8 @@
 - 所有内部配置由制课 Agent 从自然语言填写。命令从技能目录运行。先用 doctor 检查环境。两条 discover 任选一条，每个新批次用独立目录 W。
 
 ~~~sh
-python3 scripts/course.py discover "$W" /path/试卷文件夹 --mode problems --brief "已学方程，四套卷按方法讲练，核实所有小问"
-python3 scripts/course.py discover "$W" --mode goal --brief "我会解一元一次方程，希望能独立比较两个按量收费的方案"
+python3 scripts/course.py discover "$W" /path/试卷文件夹 --purpose personal --mode problems --brief "已学方程，四套卷按方法讲练，核实所有小问"
+python3 scripts/course.py discover "$W" --purpose personal --mode goal --brief "我会解一元一次方程，希望能独立比较两个按量收费的方案"
 ~~~
 
 ## 题库模式

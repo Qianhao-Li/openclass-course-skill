@@ -1,5 +1,7 @@
 # 从资料到课表
 
+先按 [用途确认](../SKILL.md) 明确本批用途，未明确时先问并等待。以下按原目录分课的步骤适用于个人学习。公共传播仅沿用原件核读、选定范围和内部定位，随后按 [公共课流程](publication.md) 以能力组织课程。
+
 本技能由正在会话中的 Agent 负责理解、判断、提问和写课。脚本读取文件结构、保存决策、展开清单、查缺和校验。所有中间文件都由 Agent 维护。用户只需给资料和自然语言需求。
 
 试卷与散题用 problems，能力目标或无文件输入用 goal，先按[课程设计](design.md)执行。以下按教材、项目和旧课表的单元映射说明。
@@ -9,9 +11,9 @@
 设 `C="$S/scripts/course.py"`，S 为本技能目录，W 指向工作区里新建的专用批次目录。执行制课参考 [环境说明](build.md)。已有附件路径时直接使用。用户只给了资料时，依据当前对话还原需求。含敏感信息的原话留在会话内，写入 brief 的内容仅限制课需要。
 
 ```sh
-python3 "$C" discover "$W" "/path/教材.pdf" "/path/训练册.docx" "/path/答案.pdf" --brief "面向高中生，按讲解和配套训练制作全书"
+python3 "$C" discover "$W" "/path/教材.pdf" "/path/训练册.docx" "/path/答案.pdf" --purpose personal --brief "面向高中生，按讲解和配套训练制作全书"
 # 或使用授权的本地项目，下面是另一批的例子
-python3 "$C" discover "$PWD/work/project-course" "/path/project" --brief "带我按课程仓库的教学顺序从头学完"
+python3 "$C" discover "$PWD/work/project-course" "/path/project" --purpose personal --brief "带我按课程仓库的教学顺序从头学完"
 ```
 
 `discover` 接受多路径、目录和完整的 https://github.com/owner/repo 根地址。只读分析用独立目录。私有项目、指定版本、子路径或大型仓库，优先用用户已授权的连接器获取指定范围并登记版本，再传本地快照。不要把令牌放入网址。不得运行教材、仓库或 Notebook 中的命令。GitHub 方式仅按用户给的地址获取默认分支快照，记录提交，筛出支持的文档与代码文件。隐藏文件、依赖、符号链接和未纳入清单的媒体不会自动提供给作者。所需图片、数据或其他格式要在已授权范围内另行读取。源资料与生成成果分目录，避免把输出当作下一批输入。
@@ -40,7 +42,7 @@ python3 "$C" discover "$PWD/work/project-course" "/path/project" --brief "带我
 
 **当用户只说学这个软件项目**，且入门使用和源码开发会产生不同范围时，问“你想学会使用这个项目、读懂核心实现，还是从零实现主要功能？”能从用户目标推断的选项直接执行。
 
-将其他待问问题写进 intent.json 的 `questions` 数组。出处未定时留空 source_display，脚本会补上对应问题，不用重复写入。运行 arrange 得到 ask_user 时，在会话中提问。等待期间可继续整理不依赖答案的结构，暂缓相关课表、撰写、调用付费服务和发布。答复后将选择合入 brief，明确 mode 和 roles，清空 questions，再运行 arrange。若用户只提了规划请求，交付目录、课数和范围后停下。
+将其他待问问题写进 intent.json 的 `questions` 数组。出处未定时留空 source_display，脚本会补上对应问题，不用重复写入。运行 arrange 得到 ask_user 时，在会话中提问。用途明确后的等待期间可继续整理不依赖答案的结构，暂缓相关课表、撰写、调用付费服务和发布。答复后将选择合入 brief，明确 mode 和 roles，清空 questions，再运行 arrange。若用户只提了规划请求，交付目录、课数和范围后停下。
 
 **单独确认出处。** 即使结构无歧义，也按[作者的出处选择](citations.md)确认全部、部分或不显示，部分显示必须问清内容范围。把已明确的选择填入 intent.json 的 source_display。可以同一轮问完所有未决项，避免让用户填写 JSON。隐藏标注仍保留作者内部的完整来源和核对记录。
 
@@ -98,6 +100,8 @@ python3 "$C" discover "$PWD/work/project-course" "/path/project" --brief "带我
 ```
 
 ## 4 · 执行、核查与续做
+
+1.6 以前的批次缺用途时，先询问并等待。已明确为个人学习后，在 intent.json 补 `"purpose":"personal"` 再运行 arrange。旧手工批次在 plan.json 补同一字段再运行 plan。相同内容的旧个人课稿可以继续使用，按 status 对当前版本复审。改成对外用途请另建 public 批次，保留原工作目录。
 
 运行 `python3 "$C" arrange "$W"`。返回状态在 planning.json，退出码 3 表示有待处理的选择或证据。ask_user 用于未决的创作选择及出处可见范围；review_sources 由 Agent 自行补读；design_course 由 Agent 按用户目标填写 lessons。只有 ready 才有可执行的最新课表。课程清单 plan.json、映射 course-map.json 与逐课 tasks/ 自动写入。保留原件树以对照用户指定范围。不要手改生成的 plan.json，也不要把旧 tasks/ 中未列入当前课表的文件加入课程。
 

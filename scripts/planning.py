@@ -6,7 +6,18 @@ import re
 from collections import defaultdict
 
 from citations import question
-from course import ID, fingerprint, labels, need, nonempty, parse, save, verify
+from course import (
+    ID,
+    PURPOSES,
+    PURPOSE_QUESTION,
+    fingerprint,
+    labels,
+    need,
+    nonempty,
+    parse,
+    save,
+    verify,
+)
 from teaching import STYLE
 from lesson_tags import tag_lesson
 
@@ -77,6 +88,11 @@ def arrange(work, inventory):
     if not path.exists():
         save(path, {"brief": inventory.get("brief", ""), "roles": {}, "source_display": None})
     decision = parse(path)
+    purpose = decision.get("purpose", inventory.get("purpose"))
+    if purpose not in PURPOSES:
+        return pending(work, "ask_user", PURPOSE_QUESTION, questions=[PURPOSE_QUESTION])
+    decision["purpose"] = purpose
+    public = purpose == "public"
     brief = decision.get("brief")
     declared = decision.get("roles", {})
     need(
@@ -118,7 +134,17 @@ def arrange(work, inventory):
             questions=list(dict.fromkeys(questions)),
             materials={k: sources[k]["title"] for k in mains},
         )
-    if mode == "problems" or (
+    if public:
+        decision["mode"] = mode
+        if not decision.get("publication", {}).get("audience"):
+            return pending(
+                work, "design_course", "请按 references/publication.md 记录传播范围和素材方案。"
+            )
+        if mode == "problems" or not sources:
+            from curriculum import design
+
+            return design(work, inventory, decision, roles)
+    elif mode == "problems" or (
         mode == "goal" and ("design" in decision or not sources or inventory.get("design_mode"))
     ):
         from curriculum import design
@@ -177,6 +203,12 @@ def arrange(work, inventory):
         teaching = [k for k in teaching if k in selected]
     expected = set(teaching)
     need(expected, "没有可教单元")
+    if public:
+        from curriculum import design
+
+        need(mode != "separate" or len(mains) == 1, "独立公共课程请分别建批、逐套审阅")
+        origins = {k: evidence(units[k], sources[k.split(".")[0]]) for k in teaching}
+        return design(work, inventory, decision, roles, origins)
     links = decision.get("links", {})
     need(links.keys() <= expected, "关联的主单元不在本轮范围")
     for k, v in links.items():
@@ -313,6 +345,7 @@ def arrange(work, inventory):
     for rule in display.get("rules", []):
         need(set(rule.get("lessons", [])) <= {x["id"] for x in result}, "出处范围含未知课次")
     plan = {
+        "purpose": purpose,
         "title": title,
         "teaching_style": STYLE,
         "source_display": display,
@@ -327,6 +360,7 @@ def arrange(work, inventory):
     save(
         work / "course-map.json",
         {
+            "purpose": purpose,
             "mode": mode,
             "source_display": display,
             "packages": groups,
@@ -348,6 +382,7 @@ def arrange(work, inventory):
     )
     save(work / "plan.json", plan)
     info = {
+        "purpose": purpose,
         "status": "ready",
         "teaching_style": STYLE,
         "source_display": display,

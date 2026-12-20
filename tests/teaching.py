@@ -13,7 +13,7 @@ def exercise(tmp):
     src = tmp / "ratios.md"
     put(src, "# Proportion\n## Change\nRead the baseline, compute the change, then verify it.")
     w = tmp / "course"
-    run("discover", w, src, "--brief", "Teach this to beginners.")
+    run("discover", w, "--purpose", "personal", src, "--brief", "Teach this to beginners.")
     assert arrange(w)["teaching_style"] == "lecture_first"
     lid = get(w / "plan.json")["lessons"][0]["id"]
     task = get(w / "tasks" / (lid + ".json"))
@@ -135,9 +135,10 @@ def exercise(tmp):
     assert (manifest["lectures"], manifest["followups"], manifest["turns"]) == (3, 2, 6)
     # A previously arranged 1.2 batch has neither style field, and the original ask is required context.
     old = tmp / "old"
-    run("intake", old, src)
+    run("intake", old, "--purpose", "personal", src)
     inv = get(old / "sources.json")
     inv.pop("teaching_style")
+    inv.pop("purpose")
     put(old / "sources.json", inv)
     put(
         old / "plan.json",
@@ -155,8 +156,13 @@ def exercise(tmp):
             ],
         },
     )
+    assert run("plan", old, code=3)["status"] == "ask_user"
+    put(old / "plan.json", {**get(old / "plan.json"), "purpose": "personal"})
     run("plan", old)
     t = get(old / "tasks/old.json")
+    from hashlib import sha256
+    legacy = {k: v for k, v in t.items() if k not in ("purpose", "task_sha256", "order")}
+    assert sha256(json.dumps(legacy, sort_keys=True, ensure_ascii=False).encode()).hexdigest() == t["task_sha256"]
     put(
         old / "lessons/old.json",
         dict(

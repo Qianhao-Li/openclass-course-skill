@@ -1,5 +1,7 @@
 # 制作与打包
 
+新建前按 [用途确认](../SKILL.md) 等到明确选择。discover 与 intake 传已确认的 `--purpose personal` 或 `--purpose public`。公共课先读 [传播流程](publication.md)，课稿补 public_work，逐课审阅后完成 audit。公共批次用 check 预览，build 只交付完整版本。
+
 ## 环境
 
 所有相对路径从本技能目录解析。把当前 SKILL.md 所在目录的绝对路径赋给 S，再设 C="$S/scripts/course.py"，W 指向用户工作区本次的 work/ 子目录。使用 macOS、Linux 或 WSL2。制课需要 Git、Python 3.13+、Node.js 22.19+ 和 npm。先运行 python3 "$C" doctor。缺环境且允许安装依赖时运行 python3 "$C" setup 并再次检查。初装会联网下载固定提交的 [OpenClass Studio](https://github.com/Qianhao-Li/openclass-studio) 和 [agent-package-spec](https://github.com/Qianhao-Li/agent-package-spec)，安装依赖及用于检查课件的 Chromium。Linux 如果缺浏览器系统库，按 Playwright 的提示在有相应权限的环境中准备。

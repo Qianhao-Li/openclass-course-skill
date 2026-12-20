@@ -6,6 +6,7 @@ from collections import defaultdict
 from lesson_tags import tag_lesson
 
 import problems
+import publication
 from citations import review_text
 from course import ID, check_text, fingerprint, labels, need, nonempty, save
 from planning import check_ref, pending, planning_hash
@@ -126,13 +127,14 @@ def batches(rows, size):
     return [rows[i : i + size] for i in range(0, len(rows), size)]
 
 
-def design(work, inventory, decision, roles):
+def design(work, inventory, decision, roles, origins=None):
     mode = decision["mode"]
-    is_bank = mode == "problems"
+    public = decision["purpose"] == "public"
+    is_bank = mode == "problems" and not public
     files = inventory["files"]
     display = decision["source_display"]
     bank = {}
-    if is_bank:
+    if mode == "problems":
         need(files, "题库模式需要题卷或题目清单")
         problems.seed(work, inventory)
         queue = problems.queue(work, inventory)
@@ -155,12 +157,18 @@ def design(work, inventory, decision, roles):
     required(spec, "target", "learner")
     required(decision, "title")
     need(
-        not decision.get("scope") and not decision.get("lessons"),
+        (not decision.get("scope") or (public and origins)) and not decision.get("lessons"),
         "新模式请用 design 和题单用途限定范围，勿混入旧课表",
     )
     final = spec["final"]
     required(final, "title", "goal", "check")
     modules = modules_in_order(spec["modules"], final, bank)
+    materials = {}
+    if public:
+        if bank:
+            assigned(bank, files, roles)  # Check original references privately.
+            origins = publication.problem_origins(bank, files, reference)
+        materials = publication.plan_materials(decision, files, origins or {})
     if is_bank:
         groups, copies = assigned(bank, files, roles)
     else:
@@ -203,6 +211,11 @@ def design(work, inventory, decision, roles):
         extra = step.get("items", [])
         labels(extra, title)
         items = list(extra)
+        if public:
+            for item in items:
+                for ref in materials.get(item, {}).get("refs", []):
+                    if ref not in refs:
+                        refs.append(ref)
         qdata = []
         for row in questions:
             q = row["id"]
@@ -330,11 +343,14 @@ def design(work, inventory, decision, roles):
             row["path"][-1] = row["title"]
     for row in lessons:
         row["design"]["prerequisites"] = [rows[x]["title"] for x in row["design"]["requires"]]
-    need(
-        set(trace).isdisjoint(set(blocked) | set(excluded))
-        and set(trace) | set(excluded) | set(blocked) == set(bank),
-        "原题清单与课表覆盖不一致",
-    )
+    if public:
+        coverage = publication.coverage_map(materials, lessons)
+    else:
+        need(
+            set(trace).isdisjoint(set(blocked) | set(excluded))
+            and set(trace) | set(excluded) | set(blocked) == set(bank),
+            "原题清单与课表覆盖不一致",
+        )
     for placement in trace.values():
         placement["number"] = rows[placement["lesson"]]["design"]["number"]
     used = {s["id"] for row in lessons for s in row["sources"]}
@@ -370,6 +386,8 @@ def design(work, inventory, decision, roles):
         for lesson in lessons:
             review_text(lesson["title"], lesson["goal"], lesson["design"]["check"])
     plan = {
+        "purpose": decision["purpose"],
+        **({"publication": {**decision["publication"], "materials": materials}} if public else {}),
         "title": decision["title"],
         "teaching_style": STYLE,
         "source_display": display,
@@ -386,6 +404,8 @@ def design(work, inventory, decision, roles):
     save(
         work / "course-map.json",
         {
+            "purpose": decision["purpose"],
+            **({"publication": plan["publication"], "coverage": coverage} if public else {}),
             "mode": mode,
             "source_display": display,
             "chapters": chapters,
@@ -405,11 +425,20 @@ def design(work, inventory, decision, roles):
         "ready",
         "按已核对的课序逐课写作和审阅",
         plan=fingerprint(plan),
+        purpose=decision["purpose"],
         mode=mode,
         teaching_style=STYLE,
         lessons=len(lessons),
         chapters=len(chapters),
-        covered=len(trace),
+        covered=len(coverage) if public else len(trace),
+        **(
+            {
+                "materials": len(materials),
+                "replacements": sum(c["use"] == "replace" for c in materials.values()),
+            }
+            if public
+            else {}
+        ),
         deferred=list(blocked),
         excluded=list(excluded),
     )

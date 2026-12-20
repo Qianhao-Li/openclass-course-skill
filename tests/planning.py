@@ -32,7 +32,7 @@ def get(p):
 
 
 def arrange(w, code=0, **new):
-    put(w / "intent.json", {"brief": "Teach the specified units.", "source_display": {"mode": "none"}, **new})
+    put(w / "intent.json", {"purpose":"personal","brief": "Teach the specified units.", "source_display": {"mode": "none"}, **new})
     return run("arrange", w, code=code)
 
 
@@ -68,13 +68,13 @@ def test_intent(tmp):
     put(practice, "# Practice\n## Origin\nQuestion B\n## Slope\nQuestion A")
     put(answers, "# Answers\n## Slope\nTwo\n## Origin\nZero")
     w = tmp / "solo"
-    run("discover", w, a, "--brief", "All sections")
+    run("discover", w, "--purpose", "personal", a, "--brief", "All sections")
     assert arrange(w)["lessons"] == 2
     rows = get(w / "plan.json")["lessons"]
     assert [r["units"] for r in rows] == [["s1.3"], ["s1.4"]]
     assert "L 3–6" in rows[0]["sources"][0]["loc"]
     w = tmp / "multi"
-    run("discover", w, a, b, "--brief", "Make courses.")
+    run("discover", w, "--purpose", "personal", a, b, "--brief", "Make courses.")
     assert run("arrange", w, code=3)["status"] == "ask_user"
     assert not (w / "plan.json").exists() and not (w / "tasks").exists()
     assert arrange(w, mode="separate")["packages"] == {"s1": 2, "s2": 1}
@@ -116,7 +116,7 @@ def test_intent(tmp):
     put(w / "intent.json", {"brief": "Change allocation"})
     run("plan", w, code=2)
     w = tmp / "pair"
-    run("discover", w, a, practice, answers, "--brief", "Lecture then practice")
+    run("discover", w, "--purpose", "personal", a, practice, answers, "--brief", "Lecture then practice")
     roles = {"s2": "practice", "s3": "answer"}
     assert arrange(w, 3, roles=roles)["status"] == "review_sources"
     assert arrange(w, roles=roles, links={"s2.3": ["s3.2"], "s2.2": ["s3.3"]})["lessons"] == 4
@@ -133,7 +133,7 @@ def test_unstructured(tmp):
     source = tmp / "notes.txt"
     put(source, "Start from a table. Then recover a rate.")
     w = tmp / "u"
-    run("discover", w, source, "--brief", "No advance catalog")
+    run("discover", w, "--purpose", "personal", source, "--brief", "No advance catalog")
     assert arrange(w, 3)["status"] == "review_sources"
     parts = [
         {"title": "Table", "loc": "line 1, first sentence"},
@@ -159,7 +159,7 @@ def test_unstructured(tmp):
     )
     put(repo / "main.py", "raise Exception()")
     w = tmp / "g"
-    run("discover", w, repo, "--brief", "Read the lessons")
+    run("discover", w, "--purpose", "personal", repo, "--brief", "Read the lessons")
     inv = get(w / "sources.json")["files"]["s1"]
     assert ".env" not in inv["members"] and "unrelated.md" not in inv["members"]
     assert arrange(w, 3)["status"] == "review_sources"
@@ -198,7 +198,7 @@ def test_ebooks(tmp):
             "OEBPS/ch.xhtml", '<html><body><h2 id="a">Part A</h2><h2 id="b">Part B</h2></body></html>'
         )
     w = tmp / "epub"
-    run("discover", w, epub, "--brief", "Whole book")
+    run("discover", w, "--purpose", "personal", epub, "--brief", "Whole book")
     assert arrange(w)["lessons"] == 2
     assert get(w / "plan.json")["lessons"][1]["sources"][0]["loc"] == "OEBPS/ch.xhtml#b"
     py = Path(run("doctor")["openclass"]) / ".venv/bin/python"
@@ -232,7 +232,7 @@ for name in ('outline','plain','image'):
     )
     for name in ["book.docx", "plain.pdf", "outline.pdf", "image.pdf"]:
         w = tmp / (name + "-batch")
-        report = run("discover", w, tmp / name, "--brief", "Whole book")
+        report = run("discover", w, "--purpose", "personal", tmp / name, "--brief", "Whole book")
         if name == "image.pdf":
             assert arrange(w, 3)["status"] == "review_sources"
             continue
