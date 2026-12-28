@@ -1,4 +1,4 @@
 interface:
   display_name: "OpenClass 课程制作"
-  short_description: "个人学习或公共传播，按教材、题库或目标制课，原创替代并验证"
-  default_prompt: "用 $openclass-course 从教材、题库或目标制作互动课，未说明用途时先问我选个人学习还是公共传播，得到明确选择再开始。"
+  short_description: "从资料或目标完整备课，深化互动板书，逐节对话教学并按章打包"
+  default_prompt: "用 $openclass-course 从教材、题库或目标备课、深化互动板书并制作逐节对话讲解的课程，未说明用途时先问我选个人学习还是公共传播，得到明确选择再开始。"

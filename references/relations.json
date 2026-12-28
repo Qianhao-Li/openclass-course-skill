@@ -1,0 +1,449 @@
+{
+  "spec": {
+    "title": "加急哪个环节，校刊能提前印完？",
+    "description": "两组同时开工，两份稿件都交齐后才能印刷。保持校色用时不变，先只加急排版，复位后只加急绘图，再同时加急，比较总工期。",
+    "kind": "state",
+    "controls": [
+      {
+        "id": "rushPages",
+        "kind": "toggle",
+        "label": "加急排版（省 2 小时）",
+        "default": false,
+        "observable": "pages"
+      },
+      {
+        "id": "rushArt",
+        "kind": "toggle",
+        "label": "加急绘图（省 2 小时）",
+        "default": false,
+        "observable": "cover"
+      },
+      {
+        "id": "colorTime",
+        "kind": "select",
+        "label": "封面校色用时",
+        "default": "2 小时",
+        "options": [
+          "2 小时",
+          "3 小时",
+          "4 小时"
+        ],
+        "observable": "cover"
+      }
+    ],
+    "goals": [
+      {
+        "description": "区分一道工序缩短的时长和整本校刊提前印完的时长。",
+        "control_ids": [
+          "rushPages",
+          "rushArt"
+        ]
+      },
+      {
+        "description": "让两组先后交稿或同时交稿，判断谁需要等待，谁决定开印时间。",
+        "control_ids": [
+          "colorTime",
+          "rushPages",
+          "rushArt"
+        ]
+      }
+    ],
+    "assumptions": [
+      "本例工时为教学假设，单位为小时。内页组和封面组同时开工，各用独立人员和设备。",
+      "每组内按箭头顺序连续作业。印刷机随时可用，收齐稿件立即开印。加急只缩短指定工序。"
+    ],
+    "content_model": {
+      "detail": "compact",
+      "scope": "从两组同时开工到印刷结束。上方刻度是累计小时数，色块中的数值是各工序的用时。",
+      "elements": [
+        {
+          "id": "inner",
+          "label": "内页",
+          "description": "先排版，后校对。",
+          "rule": "排版通常用 5 小时，加急用 3 小时。校对用 2 小时，两段相加。"
+        },
+        {
+          "id": "front",
+          "label": "封面",
+          "description": "先绘图，后校色。",
+          "rule": "绘图通常用 4 小时，加急用 2 小时。再加上选定的校色用时。"
+        },
+        {
+          "id": "meeting",
+          "label": "开印",
+          "description": "先交稿的一组等待另一组。",
+          "rule": "开印时刻取两组用时的较大值。等待时长等于两组用时之差的绝对值。"
+        },
+        {
+          "id": "result",
+          "label": "关键路径与总工期",
+          "description": "用时较长的分支接上印刷，构成关键路径。两组同时交稿时，两条路径都是关键路径。",
+          "rule": "总工期等于开印前经过的时间加上印刷所需的 2 小时。"
+        },
+        {
+          "id": "gain",
+          "label": "节省时间",
+          "description": "对照方案使用相同的校色时长，两组都不加急。",
+          "rule": "对照方案总工期减去当前总工期，即为提前印完的小时数。"
+        }
+      ],
+      "probes": [
+        {
+          "id": "normal",
+          "covers": [
+            "inner",
+            "front",
+            "meeting",
+            "result",
+            "gain"
+          ],
+          "parameters": [],
+          "reference": "内页 5+2=7，封面 4+2=6。封面等 1 小时，7+2=9 小时印完。",
+          "expectations": [
+            {
+              "key": "pages",
+              "value": 7
+            },
+            {
+              "key": "cover",
+              "value": 6
+            },
+            {
+              "key": "start",
+              "value": 7
+            },
+            {
+              "key": "finish",
+              "value": 9
+            },
+            {
+              "key": "critical",
+              "value": "内页"
+            },
+            {
+              "key": "wait",
+              "value": 1
+            },
+            {
+              "key": "normal",
+              "value": 9
+            },
+            {
+              "key": "saved",
+              "value": 0
+            }
+          ]
+        },
+        {
+          "id": "layout_only",
+          "covers": [
+            "inner",
+            "front",
+            "meeting",
+            "result",
+            "gain"
+          ],
+          "parameters": [
+            {
+              "id": "rushPages",
+              "value": true
+            }
+          ],
+          "reference": "排版加急后内页 3+2=5，封面仍需 6。内页等 1 小时，6+2=8，比原来提前 1 小时。",
+          "expectations": [
+            {
+              "key": "pages",
+              "value": 5
+            },
+            {
+              "key": "cover",
+              "value": 6
+            },
+            {
+              "key": "start",
+              "value": 6
+            },
+            {
+              "key": "finish",
+              "value": 8
+            },
+            {
+              "key": "critical",
+              "value": "封面"
+            },
+            {
+              "key": "wait",
+              "value": 1
+            },
+            {
+              "key": "normal",
+              "value": 9
+            },
+            {
+              "key": "saved",
+              "value": 1
+            }
+          ]
+        },
+        {
+          "id": "art_only",
+          "covers": [
+            "inner",
+            "front",
+            "meeting",
+            "result",
+            "gain"
+          ],
+          "parameters": [
+            {
+              "id": "rushArt",
+              "value": true
+            }
+          ],
+          "reference": "封面 2+2=4，内页仍需 7，封面等待 3 小时，9 小时印完。",
+          "expectations": [
+            {
+              "key": "pages",
+              "value": 7
+            },
+            {
+              "key": "cover",
+              "value": 4
+            },
+            {
+              "key": "start",
+              "value": 7
+            },
+            {
+              "key": "finish",
+              "value": 9
+            },
+            {
+              "key": "critical",
+              "value": "内页"
+            },
+            {
+              "key": "wait",
+              "value": 3
+            },
+            {
+              "key": "normal",
+              "value": 9
+            },
+            {
+              "key": "saved",
+              "value": 0
+            }
+          ]
+        },
+        {
+          "id": "both",
+          "covers": [
+            "inner",
+            "front",
+            "meeting",
+            "result",
+            "gain"
+          ],
+          "parameters": [
+            {
+              "id": "rushPages",
+              "value": true
+            },
+            {
+              "id": "rushArt",
+              "value": true
+            }
+          ],
+          "reference": "内页 3+2=5，封面 2+2=4。5+2=7 小时印完，比两组均不加急提前 2 小时。",
+          "expectations": [
+            {
+              "key": "pages",
+              "value": 5
+            },
+            {
+              "key": "cover",
+              "value": 4
+            },
+            {
+              "key": "start",
+              "value": 5
+            },
+            {
+              "key": "finish",
+              "value": 7
+            },
+            {
+              "key": "critical",
+              "value": "内页"
+            },
+            {
+              "key": "wait",
+              "value": 1
+            },
+            {
+              "key": "normal",
+              "value": 9
+            },
+            {
+              "key": "saved",
+              "value": 2
+            }
+          ]
+        },
+        {
+          "id": "tie",
+          "covers": [
+            "inner",
+            "front",
+            "meeting",
+            "result",
+            "gain"
+          ],
+          "parameters": [
+            {
+              "id": "colorTime",
+              "value": "3 小时"
+            }
+          ],
+          "reference": "内页 5+2 和封面 4+3 都是 7。两组都无需等待，7+2=9 小时。",
+          "expectations": [
+            {
+              "key": "pages",
+              "value": 7
+            },
+            {
+              "key": "cover",
+              "value": 7
+            },
+            {
+              "key": "start",
+              "value": 7
+            },
+            {
+              "key": "finish",
+              "value": 9
+            },
+            {
+              "key": "critical",
+              "value": "两组"
+            },
+            {
+              "key": "wait",
+              "value": 0
+            },
+            {
+              "key": "normal",
+              "value": 9
+            },
+            {
+              "key": "saved",
+              "value": 0
+            }
+          ]
+        },
+        {
+          "id": "long_color",
+          "covers": [
+            "inner",
+            "front",
+            "meeting",
+            "result",
+            "gain"
+          ],
+          "parameters": [
+            {
+              "id": "colorTime",
+              "value": "4 小时"
+            },
+            {
+              "id": "rushArt",
+              "value": true
+            }
+          ],
+          "reference": "校色用 4 小时，两组不加急需 4+4+2=10 小时。只加急绘图，封面 2+4=6，内页 7，于是 7+2=9，提前 1 小时。",
+          "expectations": [
+            {
+              "key": "pages",
+              "value": 7
+            },
+            {
+              "key": "cover",
+              "value": 6
+            },
+            {
+              "key": "start",
+              "value": 7
+            },
+            {
+              "key": "finish",
+              "value": 9
+            },
+            {
+              "key": "critical",
+              "value": "内页"
+            },
+            {
+              "key": "wait",
+              "value": 1
+            },
+            {
+              "key": "normal",
+              "value": 10
+            },
+            {
+              "key": "saved",
+              "value": 1
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "source": {
+    "html": "<div class=\"press\" lang=\"zh-CN\" data-oc-primary>\n  <div id=\"summary\">\n    <div>印完需 <b id=\"finish\"></b> 小时</div>\n    <div id=\"gain\">校色 <span id=\"color\"></span> 小时，两组都不加急需 <b id=\"normal\"></b> 小时<br>当前方案节省 <b id=\"saved\"></b> 小时</div>\n  </div>\n  <svg role=\"img\"></svg>\n  <div id=\"analysis\" aria-live=\"polite\">\n    <div class=\"row\"><strong>关键路径　<span id=\"critical\"></span></strong><b id=\"math\"></b></div>\n    <div id=\"reason\"></div>\n  </div>\n</div>",
+    "css": ".press{font-size:14px;font-variant-numeric:tabular-nums;color:#143b4c;background:white;line-height:1.55}\n.press #summary,.press .row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 12px}\n.press #summary{padding:14px 20px;background:#143b4c;color:white;font-size:16px;font-weight:550}\n.press #finish{font-size:32px;color:#94f3dc;line-height:1.2}\n.press #gain{font-size:13px;font-weight:400;color:#e2eef4}\n.press #gain b{font-weight:700;color:#94f3dc}\n.press svg{width:100%;display:block}\n.press #analysis{padding:14px 20px;background:#eaf6f3}\n.press strong{color:#04675f}\n.press #math{font-size:15px}\n.press #reason{margin-top:5px}\n@media(max-width:490px){.press #summary,.press #analysis{padding:11px 13px}.press #finish{font-size:26px}}",
+    "javascript": "OpenClassVisual.register({\n  render({ root, parameters }) {\n    const { rushPages, rushArt, colorTime } = parameters;\n    const baseLayout = 5, baseArt = 4, reduction = 2;\n    const layout = baseLayout - (rushPages ? reduction : 0);\n    const art = baseArt - (rushArt ? reduction : 0);\n    const proof = 2, color = parseInt(colorTime, 10), press = 2;\n    const pages = layout + proof, cover = art + color;\n    const start = Math.max(pages, cover), finish = start + press;\n    const normal = Math.max(baseLayout + proof, baseArt + color) + press;\n    const saved = normal - finish, wait = Math.abs(pages - cover);\n    const critical = pages === cover ? '两组' : pages > cover ? '内页' : '封面';\n    const first = pages < cover ? '内页' : '封面';\n    const reason = wait\n      ? `${first}先交稿，要等${critical} ${wait} 小时。`\n      : '两组同时交稿。只加快一组，开印时间不变。';\n    const find = selector => root.querySelector(selector);\n    find('#finish').textContent = finish;\n    find('#normal').textContent = normal;\n    find('#color').textContent = color;\n    find('#saved').textContent = saved;\n    find('#critical').textContent = critical + ' → 印刷';\n    find('#reason').textContent = reason;\n    find('#math').textContent = `max(${pages}, ${cover}) + ${press} = ${finish} 小时`;\n\n    const chart = find('svg'), width = Math.max(root.clientWidth, 282);\n    const small = width < 460, left = small ? 43 : 58;\n    const unit = (width - left - 17) / 10, x = t => left + unit * t;\n    const green = '#046e64', ink = '#143b4c', grey = '#426373';\n    const label = (cx, y, value, fill, size, weight = 500) =>\n      `<text x=\"${cx}\" y=\"${y}\" fill=\"${fill}\" text-anchor=\"middle\" font-size=\"${size}\" font-weight=\"${weight}\">${value}</text>`;\n    function block(name, from, hours, y, bg, fg) {\n      const a = x(from), b = x(from + hours), c = (a + b) / 2;\n      return `<g data-job=\"${name}\"><rect x=\"${a + 1}\" y=\"${y - 25}\" width=\"${b - a - 2}\" height=\"50\" rx=\"6\" fill=\"${bg}\"/>`\n        + label(c, y - 3, name, fg, small ? 13 : 15, 650)\n        + label(c, y + 16, hours + ' 小时', fg, small ? 11 : 13) + '</g>';\n    }\n    function branch(id, name, a, b, split, ready, y, direction) {\n      const active = ready === start;\n      const line = active ? green : grey;\n      const jobs = block(a, 0, split, y, active ? green : '#dfebef', active ? 'white' : ink)\n        + block(b, split, ready - split, y, active ? green : '#dfebef', active ? 'white' : ink);\n      const arrow = `<path d=\"M${x(split)-4} ${y-6}l7 6-7 6\" fill=\"none\" stroke=\"white\" stroke-width=\"7\"/>\n        <path d=\"M${x(split)-4} ${y-6}l7 6-7 6\" fill=\"none\" stroke=\"${line}\" stroke-width=\"2\"/>`;\n      const idle = active ? '' :\n        `<rect x=\"${x(ready)+1}\" y=\"${y-25}\" width=\"${x(start)-x(ready)-2}\" height=\"50\" rx=\"5\" fill=\"#fff1d3\"/>\n        <path d=\"M${x(ready)+2} ${y+13}H${x(start)-2}\" stroke=\"#aa570d\" stroke-width=\"2\" stroke-dasharray=\"3 3\"/>`\n        + label(x((start + ready)/2), y+2, '等', '#91400b', small ? 12 : 14);\n      const end = x(start)-6, tip = 136 - direction * 7;\n      const join = `<path d=\"M${end} ${y + direction*25}V${tip}\" fill=\"none\" stroke=\"${line}\" stroke-width=\"2.5\"/>\n        <path d=\"M${end-5} ${tip - 6*direction}l5 ${7*direction} 5 ${-7*direction}\" fill=\"none\" stroke=\"${line}\" stroke-width=\"2.5\"/>`;\n      return `<g id=\"${id}\">` + label(left/2, y-3, name, line, small ? 13 : 15, 650)\n        + label(left/2, y+16, ready + ' 小时', line, small ? 11 : 13) + jobs + arrow + idle + join + '</g>';\n    }\n    let axis = label(left/2, 21, '小时', grey, 12);\n    for (let t=0; t<=10; t++) {\n      axis += `<path d=\"M${x(t)} 31V231\" stroke=\"#d6e3e6\" stroke-dasharray=\"3 4\"/>`\n        + label(x(t), 21, t, grey, 12);\n    }\n    chart.setAttribute('viewBox', `0 0 ${width} 242`);\n    chart.setAttribute('aria-label', `内页排版 ${layout} 小时，再校对 ${proof} 小时。封面绘图 ${art} 小时，再校色 ${color} 小时。两组同时开工，${start} 小时后开印，印刷 ${press} 小时。`);\n    chart.innerHTML = axis + branch('pages','内页','排版','校对',layout,pages,66,1)\n      + branch('cover','封面','绘图','校色',art,cover,206,-1)\n      + '<g id=\"merge\">' + label((left + x(start)-10)/2, 141, start + ' 小时后开印', ink, small ? 13 : 16, 650)\n      + `<circle cx=\"${x(start)-6}\" cy=\"136\" r=\"5\" fill=\"${ink}\"/><path d=\"M${x(start)-4} 136h7\" stroke=\"${ink}\" stroke-width=\"3\"/></g>`\n      + block('印刷', start, press, 136, ink, 'white');\n    return {pages, cover, start, finish, critical, wait, normal, saved};\n  }\n});",
+    "explanation": "横向读每道工序用时，纵向找两条支线合并的位置。深绿色标出关键分支，浅黄色的“等”表示先交稿的一组要等另一组。先分别给排版、绘图加急，再把校色改为 3 小时，观察两条路径同时成为关键路径的条件。",
+    "coverage": [
+      {
+        "content_id": "inner",
+        "selector": "#pages",
+        "observation_keys": [
+          "pages"
+        ]
+      },
+      {
+        "content_id": "front",
+        "selector": "#cover",
+        "observation_keys": [
+          "cover"
+        ]
+      },
+      {
+        "content_id": "meeting",
+        "selector": "#merge",
+        "observation_keys": [
+          "start"
+        ]
+      },
+      {
+        "content_id": "result",
+        "selector": "#analysis",
+        "observation_keys": [
+          "critical",
+          "wait",
+          "finish"
+        ]
+      },
+      {
+        "content_id": "gain",
+        "selector": "#gain",
+        "observation_keys": [
+          "normal",
+          "saved"
+        ]
+      }
+    ]
+  }
+}

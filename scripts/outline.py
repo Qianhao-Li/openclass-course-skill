@@ -38,6 +38,14 @@ def paths(task):
 
 def export_one(stage, work, task, report, file):
     report["file"], preview = paths(task)
+    if report.get("board_first") and "design" not in task:
+        title = safe(task["title"].split(" #")[0])
+        prefix = f"{task['order']:03d}-{title}"
+        if task.get("chapter"):
+            chapter = safe(task["chapter"])
+            need(chapter and chapter not in (".", ".."), "章节名无效")
+            prefix = chapter + "/" + prefix
+        report["file"], preview = f"逐课/{prefix}.ridoc", f"预览/{prefix}.html"
     dst = stage / report["file"]
     dst.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(file, dst)
@@ -50,6 +58,9 @@ def export_one(stage, work, task, report, file):
         from course import parse
 
         need(filehash(dst) == parse(src.parent / "check.json")["preview"], "预览与审阅记录不一致")
+        if "design" not in task:
+            report.update(preview=preview, chapter=task.get("chapter", "课节"))
+            return
         meta = task["design"]
         report.update(
             preview=preview,
@@ -66,6 +77,17 @@ def link(name, path):
     return f'<a href="{quote(path, safe="/")}">{escape(name)}</a>'
 
 
+def book_index(stage, plan, title, details, packages):
+    """Use only explicitly learner-visible chapter names, not private source paths."""
+    chapters = []
+    for row in plan["lessons"]:
+        label = row.get("chapter", "课节")
+        if not chapters or chapters[-1]["title"] != label:
+            chapters.append({"number": "", "title": label, "lessons": []})
+        chapters[-1]["lessons"].append(row["id"])
+    return index(stage, dict(plan, chapters=chapters), title, details, packages)
+
+
 def index(stage, plan, title, details, packages):
     """Use the same total order as the native package, even with gaps and split volumes."""
     included = {r["id"]: r for r in details}
@@ -76,23 +98,27 @@ def index(stage, plan, title, details, packages):
         "分卷和目录顺序不一致",
     )
     rows = {r["id"]: r for r in plan["lessons"]}
-    header = plan["lessons"][0]["design"]
+    header = plan["lessons"][0].get("design", {})
     blocked = len(plan.get("unresolved", {}))
     missing = len(ids) - len(details)
     warning = f"进度版 · {missing} 节尚未收录，{blocked} 道题待核实" if missing or blocked else ""
     summary = {
-        "learner": header["learner"],
-        "target": header["target"],
+        "learner": header.get("learner", ""),
+        "target": header.get("target") or plan.get("overview", ""),
         "unresolved_count": blocked,
         "chapters": plan["chapters"],
         "status": "partial" if warning else "complete",
     }
-    route = [title, "", "适合 " + header["learner"], "学完能做到　" + header["target"]]
+    route = [title, ""]
+    if header:
+        route += ["适合 " + header["learner"], "学完能做到　" + header["target"]]
+    else:
+        route.append(plan.get("overview", ""))
     if warning:
         route.append(warning)
     contents = []
     for chapter in plan["chapters"]:
-        label = chapter["number"] + " " + chapter["title"]
+        label = (chapter["number"] + " " + chapter["title"]).strip()
         route += ["", label]
         items = []
         for key in chapter["lessons"]:
@@ -102,6 +128,14 @@ def index(stage, plan, title, details, packages):
                 items.append(f"<article><h3>{escape(name)}</h3><p>待完成</p></article>")
                 continue
             row = included[key]
+            if "kind" not in row:
+                text = f"{row['lectures']} 段主讲　{row['followups']} 次追问　{len(row['visuals'])} 个图示及互动"
+                route += [name, text, row["file"], row["preview"]]
+                items.append(
+                    f"<article><div><h3>{escape(name)}</h3><small>{text}</small></div>"
+                    f'<div class="actions">{link("打开预览", row["preview"])} {link("单课 RIDOC", row["file"])}</div></article>'
+                )
+                continue
             kind = LABELS[row["kind"]]
             prereqs = "、".join(row["prerequisites"])
             route += [
@@ -131,8 +165,8 @@ h1,h2,h3,p{{margin:0 0 .4em}}h1{{font-size:clamp(26px,5vw,39px);margin-top:.3em}
 section{{margin-top:28px}}article{{background:#fff;border:1px solid #d9e5dd;border-radius:12px;display:flex;justify-content:space-between;align-items:center;gap:18px;padding:18px 22px;margin:10px 0}}
 h3{{font-size:18px}}span{{display:inline-block;background:#e1f4ed;color:#075849;font-size:13px;padding:1px 8px;border-radius:7px}}p,small{{color:#415957}}
 a{{color:#006650;text-underline-offset:3px}}.actions{{min-width:118px;text-align:center;font-size:14px}}.actions a{{display:block;padding:7px 12px}}.actions a:first-child{{color:white;background:#076b58;border-radius:9px;font-weight:600;text-decoration:none}}a:hover{{text-decoration:underline}}footer{{margin-top:28px;font-size:14px}}strong{{color:#9a421c}}@media(max-width:620px){{article{{display:block;padding:15px}}.actions{{display:flex;flex-wrap:wrap;margin-top:13px}}}}</style>
-<main><header>OpenClass　/　学习路线</header><h1>{escape(title)}</h1><p>{escape(header["target"])}</p>
-<p>学习起点　{escape(header["learner"])}</p><strong>{escape(warning)}</strong>
+<main><header>OpenClass　/　学习路线</header><h1>{escape(title)}</h1><p>{escape(header.get("target") or plan.get("overview", ""))}</p>
+{("<p>学习起点　" + escape(header["learner"]) + "</p>") if header else ""}<strong>{escape(warning)}</strong>
 <p>{len(plan["chapters"])} 个模块　{len(details)} 节可学　{pack}</p>
 {"".join(contents)}<footer>可直接打开预览学习。登录 <a href="https://open-classes.com/">OpenClass</a> 后在个人主页「项目」中选择「上传 .ridoc」，或使用本地 Studio。总包和单课任选一种。</footer></main></html>"""
     (stage / "学习路线.html").write_text(html, encoding="utf-8")

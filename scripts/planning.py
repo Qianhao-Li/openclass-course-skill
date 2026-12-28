@@ -316,10 +316,24 @@ def arrange(work, inventory):
         need(labels(items, "items"), "请从原件列明知识点和题号")
         uid = step.get("id") or "lesson-" + fingerprint(core)[:12]
         need(ID.fullmatch(uid), "Invalid lesson id")
+        number = step.get("number")
+        if number is not None:
+            need(
+                isinstance(number, str) and re.fullmatch(r"\d+(?:\.\d+)*", number),
+                "课号应按章节提供",
+            )
+        chapter = step.get("chapter")
+        if chapter is not None:
+            need(nonempty(chapter) and "\n" not in chapter, "请填写可见章节名")
+            from citations import review_text
+
+            if display["mode"] != "all":
+                review_text(chapter)
         result.append(
             {
                 "id": uid,
-                "title": f"{counts[package]:02d} {title}",
+                "title": f"{number} {title}" if number else f"{counts[package]:02d} {title}",
+                **({"chapter": chapter} if chapter else {}),
                 "package": package,
                 "units": core,
                 "sources": [evidence(units[k], sources[k.split(".")[0]]) for k in refs],
@@ -371,6 +385,7 @@ def arrange(work, inventory):
                     "package": r["package"],
                     "title": r["title"],
                     "tags": r["tags"],
+                    **({"chapter": r["chapter"]} if "chapter" in r else {}),
                     "units": r["units"],
                     "source_paths": [units[k].get("path", [units[k]["title"]]) for k in r["units"]],
                     "sources": r["sources"],

@@ -1,0 +1,2 @@
+# The course builder checks these bundled license files byte for byte.
+scripts/*NOTICES.txt -text

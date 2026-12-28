@@ -71,7 +71,7 @@ function parameter() {
           : "—";
         if (bar) {
           bar.hidden = !Number.isFinite(y);
-          bar.value = y;
+          if (!bar.hidden) bar.value = y;
         }
       };
     },
@@ -110,6 +110,15 @@ function quiz() {
       q.answer >= q.choices.length
     )
       fail("Invalid quiz choices or answer");
+    if (
+      q.choice_feedback !== undefined &&
+      (!Array.isArray(q.choice_feedback) ||
+        q.choice_feedback.length !== q.choices.length ||
+        !q.choice_feedback.every(
+          (text, j) => typeof text === "string" && (j === q.answer || text.trim()),
+        ))
+    )
+      fail("Match each distractor to a specific explanation");
     const group = add(root, "fieldset", null);
     add(group, "legend", i + 1 + ". " + q.prompt);
     const choices = q.choices.map((text) => {
@@ -133,13 +142,16 @@ function quiz() {
   submit.onclick = () => {
     let score = 0;
     for (const { group, choices, q } of questions) {
-      const ok = choices[q.answer].checked;
+      const selected = choices.findIndex((input) => input.checked);
+      const ok = selected === q.answer;
+      const feedback = q.choice_feedback?.[selected]?.trim();
       if (ok) score++;
       group.disabled = true;
       add(
         group,
         "p",
-        (ok ? "✓ " + words[3] : "✗ " + words[4]) + q.choices[q.answer] + " · " + q.explanation,
+        (ok ? "✓ " + words[3] : "✗ " + words[4]) + q.choices[q.answer] + " · " +
+          (feedback ? feedback + " " : "") + q.explanation,
         { class: "oc-explanation" },
       );
     }

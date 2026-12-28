@@ -45,6 +45,19 @@ def viewer(root, engine):
 
 def build_component(root, spec):
     engine = spec.engine
+    if engine == "json-render":
+        from openclass_core.services.interactive_visuals import composition_author as oc
+        from openclass_core.services.interactive_visuals.local_presentation import (
+            local_runtime,
+        )
+
+        if spec.media or spec.datasets or not oc.is_oc(spec.payload):
+            raise ValueError("Use Studio board elements with inline lesson data.")
+        # Recheck even hand-edited sidecars. Ship the exact same viewer bytes as Studio.
+        resources, build, validate, _ = local_runtime(None, None)
+        data = spec.model_dump(mode="json")
+        data["payload"] = oc.compile_payload(spec.payload, spec.title)
+        return build(None, validate(data, None, None)), resources
     if engine == "activity":
         kind = spec.payload.get("kind")
         if kind == "quiz":

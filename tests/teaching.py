@@ -84,6 +84,8 @@ def exercise(tmp):
     put(path, draft)
     run("check", w)
     preview = (w / "checks" / lid / "preview.html").read_text()
+    assert "互动组件与公式软件声明" in preview.split("</article>", 1)[0]
+    preview = preview.split("<aside>", 1)[1].split("</aside>", 1)[0]
     assert preview.count("<details>") == 2
     assert (
         preview.index("以时间线的起点")

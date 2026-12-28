@@ -91,6 +91,110 @@ def exercise(tmp):
     print("Verified independent inventory, repair, re-review, partial builds and stale versions.")
 
 
+def exercise_visuals(tmp):
+    w = tmp / "visuals"
+    put(
+        tmp / "model.md",
+        "# Model\n## Trial\nChange x and compare readings. Explore sensor contact.\n",
+    )
+    run("discover", w, "--purpose", "personal", tmp / "model.md", "--brief", "Explore y = 2x")
+    assert arrange(w)["lessons"] == 1
+    draft(w)
+    k = get(w / "plan.json")["lessons"][0]["id"]
+    path = w / "lessons" / (k + ".json")
+    d = get(path)
+    roles = ["interaction", "relation", "chart"]
+    q, inv = request(w, k)
+    assert "visual_index" not in get(q / "sources-only.json")
+    row = inv["entries"][0]
+    for invalid in (None, ["video"], ["chart", "chart"]):
+        row["visual_needs"] = invalid
+        put(q / "bad.json", inv)
+        run("inventory", w, k, q / "bad.json", code=2)
+    row["visual_needs"] = roles
+    report = submit_inventory(w, k, q, inv)
+    put(q / "missing.json", report)
+    run("record", w, k, q / "missing.json", code=2)
+    report["status"] = "revise"
+    report["findings"] = [
+        {
+            "category": "visual_issues",
+            "where": "§1",
+            "issue": "No visuals",
+            "fix": "Add controls and chart",
+        }
+    ]
+    put(q / "revise.json", report)
+    run("record", w, k, q / "revise.json")
+
+    section = d["sections"][0]
+    section["body"] = "Change x.\n\n[[visual:trial]]\n\nCompare the points.\n\n[[visual:plot]]"
+    d["sections"].append(
+        dict(
+            section,
+            title="Contact",
+            body="Before contact the probe is unloaded. On contact it bends.",
+        )
+    )
+    d["review_note"] = (
+        "§2 shows contact states. A reduced contact model still needs unmeasured forces."
+    )
+    info = {"title": "Doubling", "description": "Read y.", "purpose": "Check the ratio."}
+    d["visuals"] = {
+        "trial": dict(
+            info,
+            engine="parameter",
+            payload={
+                "input": {"label": "x", "min": 0, "max": 4, "initial": 1, "step": 1},
+                "outputs": [{"label": "y", "expression": "2*x"}],
+            },
+        ),
+        "plot": dict(
+            info,
+            engine="echarts",
+            payload={
+                "xAxis": {"type": "value"},
+                "yAxis": {"type": "value"},
+                "series": [{"type": "line", "data": [[x, 2 * x] for x in range(5)]}],
+            },
+        ),
+    }
+    put(path, d)
+    q, inv = request(w, k, "Added slider and graph.")
+    inv["entries"][0]["visual_needs"] = roles
+    inv["entries"].append(dict(inv["entries"][0], label="complex", visual_needs=["interaction"]))
+    report = submit_inventory(w, k, q, inv)
+    exception = {
+        "reason": "Simplified model still lacks contact forces",
+        "fallback": "§2 snapshots",
+    }
+    report["coverage"]["complex"].update(sections=[2], visuals={"interaction": exception})
+    trial = report["coverage"]["exercise"]
+    links = {"interaction": ["trial"], "relation": ["plot"], "chart": ["plot"]}
+    for patch in [
+        {"visuals": {}},
+        {"visuals": {**links, "interaction": ["plot"]}},
+        {"visuals": {**links, "interaction": {"reason": "missing fallback"}}},
+        {"visuals": {**links, "relation": ["trial"]}},
+        {"visuals": {**links, "chart": ["absent"]}},
+        {"visuals": {**links, "chart": exception}},
+        {"visuals": {**links, "relation": exception}},
+        {"visuals": links, "sections": [2]},
+    ]:
+        bad = {**report["coverage"], "exercise": {**trial, **patch}}
+        put(q / "bad.json", {**report, "coverage": bad})
+        run("record", w, k, q / "bad.json", code=2)
+    trial["visuals"] = links
+    put(q / "accepted.json", report)
+    run("record", w, k, q / "accepted.json")
+    assert run("status", w)["approved"] == [k]
+    run("build", w, tmp / "visual-course")
+    print(
+        "Verified missing visuals, shared chart, control, section links and interaction-only exception."
+    )
+
+
 if __name__ == "__main__":
     with TemporaryDirectory() as folder:
         exercise(Path(folder))
+        exercise_visuals(Path(folder))

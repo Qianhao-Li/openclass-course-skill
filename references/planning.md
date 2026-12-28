@@ -63,7 +63,7 @@ python3 "$C" discover "$PWD/work/project-course" "/path/project" --purpose perso
 - `nodes` 中 teaching 为 true 的条目参与默认分课。扫描件、未分节文本、代码项目、缺失或错误的目录，用 units 按资料替换该份完整教学单元表。每项含 title、loc、可选 path 和 items。PDF 加实际物理 pages，项目加 members 里存在的相对 file。替换后 ID 依次为 s1.u1、s1.u2。仅在已实际核验候选单元可直接采用时才用 reviewed 列出该资料 ID。没有可用单元时必须补充位置。用实际项目原件核对后再继续。
 - 原书条目比课表粗时先细分，重叠内容先分别定位。用 scope 和 scope_reason 指定用户要的教学单元子集，默认覆盖所有主课和练习。lessons 覆盖每个范围内的教学单元恰好一次，复习或共享背景用 also 引用。合并多个来源须服务于同一个可检验目标。超出范围、重复、漏课会提示修正。
 - 用 links 为主讲或训练绑定答案及补充单元。同名小节且唯一时可按标题配对讲练，重名、跨章、不同命名时校对 `pairs`，用训练单元指向讲解单元。显式 lessons 可安排综合训练的位置。当有未关联的辅助材料时查明原因并补齐，确实与用户范围无关时写 unused_reason。答案不独立分课，除非用户明确要求将其作为教学材料。
-- 每课 items 最终列到原题号、小问和知识点。脚本生成的标题只是最初占位，写课前通过 intent.json 的 lessons 或 units 完善。没有习题的材料按概念、案例、技能拆分。对大课可分批追加核对，合理控制上下文。
+- 教材等原目录课的自定义 lessons 可用 chapter 填对学生可见的章节名（含排序号），用 number 填原课号，省略时按课表顺序自动编号。按原件核对再填写 items，不用已经生成的讲稿反推要覆盖的内容。每课 items 最终列到原题号、小问和知识点。脚本生成的标题只是最初占位，写课前通过 intent.json 的 lessons 或 units 完善。没有习题的材料按概念、案例、技能拆分。对大课可分批追加核对，合理控制上下文。
 
 **讲解、练习和答案**
 
@@ -105,4 +105,4 @@ python3 "$C" discover "$PWD/work/project-course" "/path/project" --purpose perso
 
 运行 `python3 "$C" arrange "$W"`。返回状态在 planning.json，退出码 3 表示有待处理的选择或证据。ask_user 用于未决的创作选择及出处可见范围；review_sources 由 Agent 自行补读；design_course 由 Agent 按用户目标填写 lessons。只有 ready 才有可执行的最新课表。课程清单 plan.json、映射 course-map.json 与逐课 tasks/ 自动写入。保留原件树以对照用户指定范围。不要手改生成的 plan.json，也不要把旧 tasks/ 中未列入当前课表的文件加入课程。
 
-将计划课数、配对和取舍简要告知用户。用户要求生成并已确认出处时立即继续，按 [课稿结构与验收](build.md) 写完、检查、打包。续做复用 W。规划改变后改 intent.json 并重新 arrange。旧课稿必须与当前任务摘要相符，补读后只修受影响的课。原件换版时重新建批，保留旧成果。对旧版 intake + plan.json 批次可沿用 plan 命令，需要补结构时先备份旧清单，再用 scan 提取结构。
+将计划课数、配对和取舍简要告知用户。用户要求生成并已确认出处时立即继续，先[完整备课](workshop.md)，再按 [课稿结构与验收](build.md) 写完、检查、打包。续做复用 W。规划改变后改 intent.json 并重新 arrange。旧课稿必须与当前任务摘要相符，补读后只修受影响的课。原件换版时重新建批，保留旧成果。对旧版 intake + plan.json 批次可沿用 plan 命令，需要补结构时先备份旧清单，再用 scan 提取结构。

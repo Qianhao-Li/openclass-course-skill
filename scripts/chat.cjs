@@ -16,8 +16,26 @@ const result = buildSync({
 const web = new Module(path.resolve("apps/web/markdown.cjs"));
 web._compile(result.outputFiles[0].text, web.id);
 const texts = JSON.parse(fs.readFileSync(0, "utf8"));
+// Studio may classify an unlabelled example such as ~~~\n$x$\n~~~ as display
+// math, including the dollar signs. Keep the source message unchanged and
+// mark that fence as Markdown code only in the rendering input.
+function literalExamples(source) {
+  if (!source.includes("$") || !/^(?: {0,3})(?:~~~|```)/m.test(source)) return source;
+  const MarkdownIt = requireWeb("markdown-it");
+  const lines = source.split("\n");
+  for (const token of new MarkdownIt("commonmark").parse(source, {})) {
+    if (
+      token.type !== "fence" || token.level !== 0 || !token.map ||
+      !/^(?:text|txt|plain|plaintext)?$/.test(token.info.trim()) ||
+      !token.content.includes("$")
+    ) continue;
+    const i = token.map[0];
+    lines[i] = lines[i].match(/^ */)[0] + token.markup + "md";
+  }
+  return lines.join("\n");
+}
 const report = texts.map((s) => {
-  const html = web.exports.markdownToChatHtml(s);
+  const html = web.exports.markdownToChatHtml(literalExamples(s));
   if (/class="katex-error"/.test(html)) throw new Error("KaTeX failed in chat");
   const formulas = Array.from(
     html.matchAll(

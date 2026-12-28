@@ -2,11 +2,33 @@
 
 Turn a textbook, a selection of problems or a learning goal into **editable OpenClass courses**. This [Agent Skill](https://agentskills.io/specification) also reads the teaching sequence of an existing RIDOC file. Use it with Claude Code, Codex or another agent that can read instructions, access the selected files and run local commands.
 
-给出教材、一批题目或学习目标，说明学习者的起点。它会安排课序，撰写完整板书、逐项主讲和难点追问，选择合适的图表与互动，交付能在 [开放课堂](https://open-classes.com/) 打开的课程包。也可以读入已有课程，解释学生会按什么顺序学到哪些内容。
+给出教材、一批题目或学习目标，说明学习者的起点。它会安排课序，撰写完整板书，逐项讲解，按需加入难点追问，选择合适的图表与互动，交付能在 [开放课堂](https://open-classes.com/) 打开的课程包。也可以读入已有课程，解释学生会按什么顺序学到哪些内容。
+
+## 1.7.0 · Studio 互动板书 / Interactive boards
+
+[下载独立 Skill](https://github.com/Qianhao-Li/openclass-course-skill/releases/download/v1.7.0/openclass-course.zip) · [校验值](https://github.com/Qianhao-Li/openclass-course-skill/releases/download/v1.7.0/SHA256SUMS.txt) · [安装说明](#install) · [板书工具示例](references/studio-board.md)
+
+> 个人学习。请用一节课讲清参数 a 如何改变 y = ax² − 1 的图像。给出例子、推导和一道变式，隐藏出处，交付本地课包。
+
+制课 Agent 可在本地调用 Studio 工具写板书、选图、读取图形状态和局部修改。它可以组合现成的图表、数轴和控件，或为一道题生成专用演示。选择交互时要说明改变什么、观察什么、为什么。可操作三维模型适合需要观察空间关系的任务，具体效果由题目和制课 Agent 决定。
+
+板书可以单独阅读。讲解沿着板书展开，在需要时插入学习者追问。独立审阅后交付可编辑的 RIDOC 和离线预览。首次完整安装需要下载公开 Studio、读取器、相关依赖及 Chromium。创建和阅读本地课包无需 OpenClass 账号。
+
+The authoring agent can write, inspect and revise an interactive board with local Studio tools. Use reusable components for standard diagrams or a custom demonstration for a specific model. The skill keeps the board readable on its own and ties the dialogue to its sections. The standalone ZIP and desktop plugin are released separately.
+
+### 局部复审与自动验算
+
+原作者可按 [返修工作单](references/repair.md) 核准定位、图注和原句修改。程序核对旧版和实际修改，更新关联文件，保留独立审核、同版回放及全课定位检查。
+
+每节课可用 [独立审核工作单](references/lesson-reviewer.md) 提交一次具体证据供各项检查引用。审阅者记录核心段和引用关系后，返修会计算受影响的段落，单独展示相邻上下文，追溯原版记录。核心变化、依赖不明、无法绑定旧记录时做整课审核。由独立审阅者确认范围并给出新的结论。涉及公式、数据、边界和计数时，可按 [自动验算说明](references/verification.md) 复算分数、表格、条件、反例及一元多项式。
+
+### 集中验证与独立审阅
+
+完成规划后，作者可以用 [单课工作单](references/lesson-author.md) 完整备课、撰写与深化板书，再写教学对话。scripts/flow.py 按课提供简明任务和原生互动预设，自动生成固定推进语。协调者统一检查渲染与回放。独立审阅者先解题再核对课稿。修订后提供段落差异，保留不可自动签署的教学审核。使用方法见[协调流程](references/coordination.md)。
 
 ## OpenClass Course desktop plugin
 
-[官网安装与教程 / Install and learn](https://open-classes.com/plugin) · [制课插件 / Desktop plugin](https://github.com/Qianhao-Li/openclass-course-plugin#openclass-course) · [独立 Skill ZIP / Standalone skill](https://github.com/Qianhao-Li/openclass-course-skill/releases/download/v1.6.0/openclass-course.zip)
+[官网安装与教程 / Install and learn](https://open-classes.com/plugin) · [制课插件 / Desktop plugin](https://github.com/Qianhao-Li/openclass-course-plugin#openclass-course) · [独立 Skill ZIP / Standalone skill](https://github.com/Qianhao-Li/openclass-course-skill/releases/download/v1.7.0/openclass-course.zip)
 
 [Qianhao-Li](https://github.com/Qianhao-Li) maintains the skill bundled in the OpenClass Course plugin. The plugin uses local tools to build and reopen RIDOC courses, inspect lesson sequences and convert selected courses to Agent Packages. It requires a desktop environment with local command execution. No OpenClass account is needed to build a course locally.
 
@@ -88,15 +110,17 @@ For another client, install the same folder in its supported skills directory or
 
 Attach your files or provide a GitHub repository and say what learners should achieve. No prebuilt syllabus or platform upload is required. Once the audience is confirmed, the agent checks the original hierarchy, asks about consequential ambiguity, then maps the smallest teachable units to lessons. Ask for separate courses, one integrated course, a primary source with supplements or a custom path. For an outline only, say so explicitly.
 
-### 先讲后问 / Teach first, then follow up
+### 从完整板书开始 / Teach from the finished board
 
-新课按板书从上到下逐项讲解。老师先把当前一步讲清，再由预设学生针对误解、推理、边界或应用提出问题，老师随即解答。需要时连续追问，简单项可以直接往下讲，末尾由老师归纳全课。主讲不需要学生先发问。原有课包保持原样。
+先运行 `prepare`，按本次原件或目标安排学习起点、方法联系、难点和必要互动，预留一个新情境用来检验迁移。重做时隔离旧课件。写好 Markdown 初稿后用 `deepen` 打开板书预览，从初学、复习和迁移三个角度修订，核对图表的实际反馈。备课、初稿和修订记录留在作者工作区。运行 `guide` 按板书自身的标题树确定讲解范围，保留层次、引入、表格和推导。板书把前置知识、原理、例证和使用条件连起来，跨案例归纳方法并用新情境检验。同一任务的步骤保持连续，延伸分析放在任务完成后。原目录课也可按章节输出有序单课、离线预览和学习路线。
 
-> 按板书顺序教我这节课。先讲清每一步，遇到容易误解的地方，让学生提出具体疑问，再用例子或反例解答。
+新课左侧用固定短句推进。每课从 `开始讲第一节` 起，后续每段主讲都用 `继续讲下一节`，同节续讲也一样。最后用 `请总结这节课` 收束。老师主动点明正在讲哪段板书、如何接上一步。用 `listen` 核对完整主线。讲透当前内容后，有值得深究的疑问才由学生追问，老师答完再继续。整课可以零追问。
 
-The teacher opens each board section. A student may then ask one or more targeted questions about the reasoning, an assumption or a counterexample. Each is answered before the next section. A recap ends the lesson. Existing courses retain their original exchanges.
+Use `prepare` to plan the lesson from the current material or goal. Draft a standalone Markdown board. Use `deepen` to inspect its rendered state, test a fresh application and revise before teaching. The guide follows its heading tree. The ordered package includes a browsable offline index. Existing lessons keep their previous scripts.
 
-[讲课顺序与课稿示例 / Teaching guide](references/teaching.md)
+Each new English lesson opens with `Start the first section.` Every later explanation follows `Continue to the next section.` even when a section takes several turns. The teacher connects each step to the board. After the teacher finishes a section, an optional student question can explore a difficulty. The teacher answers before moving on. The final request is `Please summarize this lesson.` See the [Chinese, English and French prompts](references/teaching.md).
+
+[备课与深化](references/workshop.md) · [板书写作](references/author.md) · [交互图表](references/charts.md) · [条件与依赖](references/relations.md) · [讲解与追问](references/teaching.md) · [文件与命令](references/build.md)
 
 ### 出处由创作者决定 / Choose which sources learners see
 
@@ -129,16 +153,22 @@ The agent can run setup from the skill directory. For inspection alone use `pyth
 ```sh
 python3 scripts/course.py setup
 python3 scripts/course.py doctor
+```
+
+The Git checkout also includes these synthetic course checks. The standalone ZIP contains just the skill.
+
+```sh
+python3 tests/studio_author.py
 python3 tests/smoke.py
 python3 tests/review_flow.py
 python3 tests/publication.py
 ```
 
-Initial setup downloads pinned public revisions of [OpenClass Studio](https://github.com/Qianhao-Li/openclass-studio) and [Agent Package Specification](https://github.com/Qianhao-Li/agent-package-spec), their dependencies and Chromium. It uses the user cache, normally `~/.cache/openclass-course`. An existing prepared Studio checkout can be selected with `OPENCLASS_ROOT`. Use `XDG_CACHE_HOME` to select another cache root. On a minimal Linux installation install the system libraries required by Playwright. The build and inspection tools run locally after setup. No private repository, OpenClass account or provider key is required to build a course.
+Initial setup downloads pinned public revisions of [OpenClass Studio](https://github.com/Qianhao-Li/openclass-studio) and [Agent Package Specification](https://github.com/Qianhao-Li/agent-package-spec), their dependencies and Chromium. It uses the user cache, normally `~/.cache/openclass-course`. Setup uses one public Studio revision for boards and dialogue. To use a prepared checkout, set `OPENCLASS_ROOT`. To select a separate compatible board runtime, set `OPENCLASS_BOARD_ROOT`. Use `XDG_CACHE_HOME` to select another cache root. On a minimal Linux installation install the system libraries required by Playwright. The build and inspection tools run locally after setup. No private repository, OpenClass account or provider key is required to build a course.
 
 ## What learners receive
 
-- The ordered course package and individual lessons in native `.ridoc` format, a lesson directory and a study guide. The builder uses a blank initial Board, a completed Board and a sequence of authored questions, explanations, follow-ups and a summary.
+- The ordered course package and individual lessons in native `.ridoc` format, a lesson directory and a study guide. The builder uses a blank initial Board, a completed Board and a sequence of teaching prompts, explanations, optional follow-ups and a summary.
 - Tables for exact readings, plots for comparisons, adjustable parameters for supported relationships and seekable processes when intermediate states matter. Choose a representation for the observation it enables. See [visual authoring](references/visuals.md) and [a working process specification](references/process.json).
 - To open the native file, sign in to [OpenClass](https://open-classes.com/), open **Profile → Projects → Upload .ridoc**, and choose the course package. You can also import it in local Studio. Local generation does not automatically upload or publish a course.
 

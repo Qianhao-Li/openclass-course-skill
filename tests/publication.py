@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
 from planning import CLI, get, put, run
-from review_fixture import request, submit_inventory
+from review_fixture import deepened, prepared, request, submit_inventory
 
 ORIGINAL = "PRIVATE_PARCEL: A courier charges 5 per delivery plus a depot fee of 12. Find the price for nine deliveries."
 CREDIT = "Demo Author · Measuring Notes · permission for this lesson"
@@ -226,6 +226,36 @@ def textbook(tmp):
     put(other, {**clean, "closing": {"text": ORIGINAL}})
     assert b in run("status", w)["remaining"]
     put(other, clean)
+    # The board-first path must keep the same public safeguards and attribution.
+    good = dict(good)
+    unit = good.pop("sections")[0]
+    put(w / "boards" / (a + ".md"), "# Demonstration\n\n" + unit["body"])
+    aux = w / "boards" / (a + ".json")
+    put(aux, {"visuals": good.pop("visuals")})
+    prepared(
+        w,
+        a,
+        visuals={
+            "volume": {
+                "interactive": True,
+                "action": "Change count",
+                "expected": "Total grows by 2 per test.",
+            }
+        },
+    )
+    deepened(w, a, "Start with the reserve.", visuals={"volume": "Vary the number of tests."})
+    guided = run("guide", w, a)
+    good.update(
+        guide_sha256=guided["guide_sha256"],
+        lectures=[{"unit": 1, "request": "Walk me through this demonstration.", **unit["lecture"]}],
+        closing={**good["closing"], "request": "Summarize the key steps."},
+    )
+    put(path, good)
+    run("listen", w, a)
+    for wrong in ({"public_work": {}}, {"closing":{**good["closing"], "text": ORIGINAL}}):
+        put(path, {**good, **wrong})
+        run("listen", w, a, code=2)
+    put(path, good)
     assert run("check", w)["passed"] == 2
     assert next(iter(get(w / "checks" / a / "check.json")["visuals"].values()))["interactions"]
     run("audit", w, code=2)
@@ -302,17 +332,26 @@ def documented_example(tmp):
     assert run("arrange", w)["lessons"] == 2
     key = get(w / "plan.json")["lessons"][0]["id"]
     task = get(w / "tasks" / (key + ".json"))
+    board = re.search(r"~~~markdown\n(.*?)\n~~~", guide, re.S).group(1)
+    prepared(w, key)
+    put(w / "boards" / (key + ".md"), board)
+    deepened(w, key, snippet["public_work"]["reserve"]["sample"])
+    guided = run("guide", w, key)
     put(
         w / "lessons" / (key + ".json"),
         dict(
             id=key,
             task_sha256=task["task_sha256"],
             summary=task["goal"],
-            closing={"text": "先看固定量，再按次数计算消耗量。"},
+            guide_sha256=guided["guide_sha256"],
             **snippet,
         ),
     )
+    assert run("listen", w, key)["lectures"] == 1
     assert run("check", w, key)["passed"] == 1
+    preview = (w / "checks" / key / "preview.html").read_text()
+    assert preview.index("开始讲第一节") < preview.index("请总结这节课")
+    assert 'data-teaching="followup"' not in preview
 
 
 def problems_and_goals(tmp):

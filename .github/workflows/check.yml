@@ -27,9 +27,39 @@ jobs:
         run: python3 tests/citations.py
       - name: Check board-ordered teaching, grounded follow-ups and recap
         run: python3 tests/teaching.py
+      - name: Preserve complete boards, scoped lectures and optional follow-ups
+        run: python3 tests/board_first.py
+      - name: Exercise Studio authoring and preserve the original teaching sequence
+        run: python3 tests/studio_author.py
+      - name: Verify preparation, refinement, transfer and private records
+        run: python3 tests/lesson_design.py
+      - name: Verify chart readouts and legend changes in the saved viewer
+        run: python3 tests/charts.py
+      - name: Exercise independent process controls and critical paths
+        run: python3 tests/relations.py
+      - name: Check feedback and reset on each quiz choice
+        run: python3 tests/feedback.py
       - name: Exercise independent review and revision checks
         run: python3 tests/review_flow.py
       - name: Check problem sets, goal planning and tagged modules
         run: python3 tests/design.py
       - name: Verify purpose, replacement content, credits and course-wide review
         run: python3 tests/publication.py
+      - name: Check compact authoring, full replay and incremental evidence
+        run: python3 tests/flow.py
+      - name: Validate the reusable component recipes
+        run: python3 tests/presets.py
+      - name: Check lossless chat delimiter repair
+        run: python3 tests/inline_math.py
+      - name: Check exact assertions and failure cases
+        run: python3 tests/computation.py
+      - name: Check targeted independent review and escalation
+        run: python3 tests/incremental.py
+      - name: Check feedback-only edits on a shared learning objective
+        run: python3 tests/quiz_delta.py
+      - name: Verify question-only preview across languages
+        run: python3 tests/question_view_test.py
+      - name: Check bound repairs, role separation and changed chart captions
+        run: python3 tests/new_repair.py
+      - name: Check reset actions in multilingual experiments
+        run: python3 tests/reset_labels.py

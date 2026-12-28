@@ -18,11 +18,12 @@ from copy import deepcopy
 from dataclasses import dataclass
 from pathlib import Path
 
-import review
 import outline
+import review
 import teaching
 from board import anchor, build_component
 from course import HERE, MARK, filehash, fingerprint, git, need, nonempty, parse, save
+from course import runtime as chat_runtime
 from openclass_core.services import ridoc_v3 as r
 from openclass_core.services.interactive_visuals import (
     assets,
@@ -69,7 +70,10 @@ def ident(prefix, *parts):
 
 def math_tokens(s):
     s = re.sub(r"\\[dt]frac\b", r"\\frac", s.strip().rstrip("。，,.：:;；"))
-    return tuple(re.findall(r"\\[A-Za-z]+|\\.|[^\s]", re.sub(r"\\[,;:! ]", " ", s)))
+    # Tokenize first. A row break followed by a space is still a double
+    # backslash when Studio joins a multiline aligned equation.
+    return tuple(t for t in re.findall(r"\\[A-Za-z]+|\\.|[^\s]", s)
+                 if t not in {r"\,", r"\;", r"\:", r"\!", "\\ "})
 
 
 def audit_math(text, formulas, visible, label):
@@ -114,7 +118,7 @@ def node_json(root, argv, source):
         input=source,
         text=True,
         capture_output=True,
-        timeout=55,
+        timeout=150 if str(argv[0]).endswith("playback.cjs") else 55,
         env=env,
         check=False,
     )
@@ -158,6 +162,15 @@ def experiment(data):
 
 
 def visual(root, work, data, vid):
+    if "chart_checks" in data:
+        need(
+            "image" not in data
+            and "spec" not in data
+            and data.get("engine") == "echarts"
+            and isinstance(data["chart_checks"], list)
+            and data["chart_checks"],
+            "chart_checks 仅用于 ECharts，需提供至少一个读数或图例操作",
+        )
     if "image" in data:
         path = (work / data["image"]).resolve()
         need(
@@ -195,6 +208,10 @@ def visual(root, work, data, vid):
         artifact, report = experiment(data)
     else:
         data = dict(data)
+        checkpoints=data.pop("checkpoints",None)
+        if checkpoints is not None:
+            need(data.get("engine")=="parameter" and isinstance(checkpoints,list) and checkpoints, "数值抽查仅适用于参数组件")
+        probes = data.pop("chart_checks", None)
         labels = data.pop("visible_labels", [])
         spec = components.ComponentSpec.model_validate(data)
         need(
@@ -208,6 +225,10 @@ def visual(root, work, data, vid):
         )
         artifact, blobs = build_component(root, spec)
         report = {"engine": spec.engine, "visible_labels": labels}
+        if probes is not None:
+            report["chart_checks"] = probes
+        if checkpoints is not None:
+            report["checkpoints"]=checkpoints
     raw = assets.artifact_bytes(artifact)
     digest = hashlib.sha256(raw).hexdigest()
     blobs[digest] = raw
@@ -236,14 +257,16 @@ def retained_views(root, archive, board, stats):
             report = stats[attr["componentId"]]
             page_html = component_view.component_page(art, archive.assets.get)
             quiz = art.spec.engine == "activity" and art.spec.payload.get("kind") == "quiz"
-            if quiz or art.spec.engine == "echarts":
+            if quiz or art.spec.engine in ("echarts", "parameter"):
                 result = node_json(
                     root,
                     [HERE / "inspect.cjs"],
                     json.dumps(
                         {
                             "pageHTML": page_html,
+                            "parameter": art.spec.engine == "parameter",
                             "labels": report["visible_labels"],
+                            "chart_checks": report.get("chart_checks", []),
                             "quiz": art.spec.payload["questions"] if quiz else None,
                             "narrow": os.environ.get("OPENCLASS_NARROW") == "1",
                         }
@@ -255,6 +278,13 @@ def retained_views(root, archive, board, stats):
                     ["scripts/board-component-preview.mjs", "--readout", "--presentation"],
                     page_html,
                 )
+            if art.spec.engine == "json-render":
+                from openclass_core.services.interactive_visuals import (
+                    composition_author as oc,
+                )
+
+                oc.check_observations(art.spec.payload, result)
+                report.update(oc.summary(art.spec.payload))
             report.update(result)
             report["notes"] = (
                 ["narrow_overflow"] if any(v["overflow"] for v in result["viewports"]) else []
@@ -286,21 +316,96 @@ class Lesson:
                 yield i, turn
         yield None, {**self.draft["closing"], "kind": "summary"}
 
-    def ranges(self):
-        starts = [
-            n
-            for n, block in enumerate(self.board.content_json["content"])
-            if block["type"] == "heading" and block["attrs"].get("level") == 2
-        ]
-        need(len(starts) == len(self.draft["sections"]), "板书标题与讲解段数不符")
-        return [
-            list(range(a, b))
-            for a, b in zip(starts, starts[1:] + [len(self.board.content_json["content"])])
-        ]
+    def targets(self):
+        """One native span and preview anchor per turn. Preserve grouped case IDs."""
+        blocks = self.board.content_json["content"]
+        ordinals = {
+            n: i
+            for i, n in enumerate(j for j, block in enumerate(blocks) if block["type"] == "heading")
+        }
+        targets = []
+        for span, section in zip(
+            board_ranges(self.board, self.draft), self.draft["sections"], strict=True
+        ):
+            starts = {None: span[0]}
+            active = None
+            anchors = []
+            for turn in section["turns"]:
+                focus = turn.get("start_at") if self.draft.get("_dialogue") else None
+                if turn.get("kind") == "followup":
+                    ref = turn.get("based_on") if self.draft.get("_dialogue") else None
+                    anchors.append(anchors[ref] if ref is not None else active)
+                    continue
+                if focus is not None:
+                    match = [
+                        n
+                        for n in span
+                        if n in ordinals
+                        and teaching.normalized(plain(blocks[n])) == teaching.normalized(focus)
+                    ]
+                    need(
+                        len(match) == 1 and match[0] > starts[active] and focus not in starts,
+                        f"续讲小标题缺失、重名或次序错误 {focus}",
+                    )
+                    starts[focus] = match[0]
+                    active = focus
+                anchors.append(active)
+            bounds = [*starts.values(), span[-1] + 1]
+            groups = {k: list(range(bounds[i], bounds[i + 1])) for i, k in enumerate(starts)}
+            for a in anchors:
+                pos = starts[a]
+                targets.append(
+                    (groups[a], a or section["title"], -1 if pos == 0 else ordinals[pos])
+                )
+        return targets
 
 
-def prepare(root, work, task, draft):
-    md = "\n\n".join("## " + sec["title"] + "\n\n" + sec["body"] for sec in draft["sections"])
+def route_check(lesson):
+    """Compact all native anchors, including repeated targets outside a local change."""
+    blocks=lesson.board.content_json["content"]
+    grouped=lesson.targets()
+    last={}
+    entries=[]
+    alerts={}
+    lecture=0
+    for number,((unit,t),(span,label,target)) in enumerate(zip(
+        ((u,t)for u,t in lesson.turns()if u is not None),grouped,strict=True),1):
+        row=[number,unit+1,t["kind"],span[0],span[-1]]
+        if t["kind"]=="explain":
+            lecture+=1
+            if last.get(unit)==target:
+                titles=[plain(blocks[i]) for i in span[1:] if blocks[i]["type"]=="heading"]
+                if titles:
+                    alerts[str(lecture)]={"unit":unit+1,"message":number,"start":t["answer"][:96],
+                         "current":label,"choices":titles}
+            last[unit]=target
+        entries.append(row)
+    return {"columns":["message","unit","kind","first","last"],"rows":entries,"shared":alerts}
+
+
+def board_ranges(board, draft):
+    blocks = board.content_json["content"]
+    headings = [n for n, block in enumerate(blocks) if block["type"] == "heading"]
+    if draft.get("_board_first"):
+        # Anchor by heading occurrence, never by a possibly duplicated title.
+        starts = [0]
+        for s in draft["sections"][1:]:
+            i = s["first_heading"]
+            need(type(i) is int and 0 <= i < len(headings), "渲染后的标题与板书不符")
+            starts.append(headings[i])
+    else:
+        starts = [n for n in headings if blocks[n]["attrs"].get("level") == 2]
+    need(len(starts) == len(draft["sections"]), "板书标题与讲解段数不符")
+    ends = starts[1:] + [len(blocks)]
+    need(all(a < b for a, b in zip(starts, ends)), "板书定位为空或逆序")
+    return [list(range(a, b)) for a, b in zip(starts, ends)]
+
+
+def prepare_board(root, work, task, draft):
+    if draft.get("_board_first"):
+        md = "\n".join(sec["body"] for sec in draft["sections"])
+    else:
+        md = "\n\n".join("## " + sec["title"] + "\n\n" + sec["body"] for sec in draft["sections"])
     doc = build_document(
         title=task["title"], content_text=md, document_id=ident("doc", task["batch"], task["id"])
     )
@@ -325,9 +430,40 @@ def prepare(root, work, task, draft):
         "\n".join(plain(n) for n in doc.content_json["content"]),
         task["id"],
     )
+    return doc, blobs, stats
+
+
+CHART_VIEWER_HASH = "b90916c6f24e0fdc6cf50743c6e35932859d76e5b046a65616e8576e6dd2f79a"
+CHART_CREDITS_HASH = "e7aed1484f225619c441236165bcf549244ffbf6914df035deb666b9beaad3df"
+
+
+VIEWER_CREDITS_HASH = "c9335b45be8b4cd5992be4274a8f16c1592bcbe8162cb8ab65e03fb8e77f48b2"
+CALCULATOR_HASH = "85bc958d86d2b9cbd77133241237faa73e24563ffac7ae3dfa7e437e81889c90"
+
+
+def viewer_notices():
+    data = (HERE / "EXTRA_NOTICES.txt").read_bytes()
+    need(hashlib.sha256(data).hexdigest() == VIEWER_CREDITS_HASH, "离线组件声明与当前版本不符")
+    return data
+
+
+def attach_chart_notices(blobs):
+    """Keep the declarations pinned to the exact bundled viewer, even on single-lesson export."""
+    if CALCULATOR_HASH in blobs:
+        blobs[VIEWER_CREDITS_HASH] = viewer_notices()
+    if CHART_VIEWER_HASH not in blobs:
+        return
+    data = (HERE / "THIRD_PARTY_NOTICES.txt").read_bytes()
+    need(hashlib.sha256(data).hexdigest() == CHART_CREDITS_HASH, "图表依赖声明有变")
+    blobs[CHART_CREDITS_HASH] = data
+
+
+def prepare(root, work, task, draft):
+    doc, blobs, stats = prepare_board(root, work, task, draft)
+    attach_chart_notices(blobs)
     lesson = Lesson(task, draft, doc, blobs, stats)
     texts = [t[f] for _, t in lesson.turns() for f in ("ask", "answer")]
-    chat = node_json(root, [HERE / "chat.cjs"], json.dumps(texts, ensure_ascii=False))
+    chat = node_json(chat_runtime(), [HERE / "chat.cjs"], json.dumps(texts, ensure_ascii=False))
     for i, (s, result) in enumerate(zip(texts, chat, strict=True)):
         audit_math(
             s,
@@ -411,7 +547,7 @@ def add_lesson(archive, lesson, when):
             },
         )
     )
-    spans = lesson.ranges()
+    targets = lesson.targets()
     for i, (index, t) in enumerate(lesson.turns()):
         mid = ident("m", lid, i, t)
         md = {
@@ -421,9 +557,9 @@ def add_lesson(archive, lesson, when):
             "covered_section_ids": [] if index is None else [str(index + 1)],
         }
         if index is not None:
-            span = spans[index]
+            span, label, _ = targets[i]
             paths = [[i] for i in (span if len(span) <= 256 else span[:1])]
-            loc = anchor(lid, doc, paths, draft["sections"][index]["title"])
+            loc = anchor(lid, doc, paths, label)
             md["board_reply_location"] = loc
         append(
             r.RidocMessageNode(
@@ -469,7 +605,7 @@ def replay(archive, lessons):
         need(board.content_json == lesson.board.content_json, "回放板书不一致")
         turns = list(lesson.turns())
         need(len(graph.node_order) == len(turns) + 2, "历史条数错误")
-        spans = lesson.ranges()
+        targets = lesson.targets()
         for nid, references in zip(
             graph.node_order,
             [[], lesson.draft["_references"], *[t["_references"] for _, t in turns]],
@@ -477,7 +613,7 @@ def replay(archive, lessons):
         ):
             saved = archive.nodes[lid + "/" + nid].decision_metadata
             need(saved.get("source_references", []) == references, "回放时的出处范围与选择不符")
-        for nid, (idx, t) in zip(graph.node_order[2:], turns):
+        for j, (nid, (idx, t)) in enumerate(zip(graph.node_order[2:], turns)):
             m = archive.nodes[lid + "/" + nid]
             need(
                 (m.user_message, m.assistant_message) == (t["ask"].strip(), t["answer"].strip()),
@@ -492,13 +628,14 @@ def replay(archive, lessons):
                 "讲解、追问或总结与板书顺序不符",
             )
             if idx is not None:
+                span, label, _ = targets[j]
                 need(
                     m.decision_metadata["board_reply_location"]
                     == anchor(
                         lid,
                         board,
-                        [[i] for i in (spans[idx] if len(spans[idx]) <= 256 else spans[idx][:1])],
-                        lesson.draft["sections"][idx]["title"],
+                        [[i] for i in (span if len(span) <= 256 else span[:1])],
+                        label,
                     ),
                     "回放讲解丢失定位",
                 )
@@ -568,28 +705,113 @@ def package(path, lessons, namespace, title, when, single=False, overview=""):
     return restored
 
 
-def preview(path, archive, doc, chat, lesson):
+def board_preview(content, doc, archive):
+    """A Studio recipe may already show its title as the first line inside the viewer."""
+    tags = iter(node["attrs"]["artifactHash"] for node in doc.content_json["content"]
+                if node.get("type") == "interactiveVisualBlock")
+
+    def unique_title(match):
+        digest = next(tags, None)
+        if not digest:
+            return match[0]
+        spec = assets.parse_artifact(archive.assets[digest], digest).spec
+        if getattr(spec, "engine", None) != "json-render":
+            return match[0]
+        elements = spec.payload["elements"]
+        container = elements[spec.payload["root"]]
+        children = container.get("children") or []
+        first = elements.get(children[0], {}) if children else {}
+        if (container["type"] == "OCStack" and first.get("type") == "OCHeading"
+                and "visible" not in first and first["props"].get("text") == spec.title
+                and match[2] == html.escape(spec.title, quote=True)):
+            return match[1]
+        return match[0]
+
+    return re.sub(r'(<figure class="openclass-visual">)<h3>([^<]*)</h3>(?=<iframe )',
+                  unique_title, embed_visuals(content, doc, archive))
+
+
+def preview(path, archive, doc, chat=(), lesson=None):
+    """Preview an in-progress document without inventing a teaching event."""
+    from types import SimpleNamespace
+
+    if lesson is None:
+        archive = SimpleNamespace(assets=archive)
+
     def add_image(match):
-        record, raw = read_embedded_board_asset(archive, match[1], OWNER)
+        if lesson is None:
+            suffix = match[1].rsplit("_", 1)[-1]
+            (raw,) = [b for k, b in archive.assets.items() if k.startswith(suffix)]
+            with Image.open(io.BytesIO(raw)) as picture:
+                mime = Image.MIME[picture.format]
+        else:
+            record, raw = read_embedded_board_asset(archive, match[1], OWNER)
+            mime = record.mime_type
         return (
             match[0]
-            + f'<img alt="板书插图" src="data:{record.mime_type};base64,{base64.b64encode(raw).decode()}">'
+            + f'<img alt="板书插图" src="data:{mime};base64,{base64.b64encode(raw).decode()}">'
         )
 
     content = re.sub(
         r'<section\b[^>]*data-board-asset-id="([^"]+)"[^>]*>', add_image, doc.content_html
     )
-    board = embed_visuals(content, doc, archive)
-    lead_first = lesson.draft.get("_lecture_first")
-    lang = teaching.language(lesson.draft) if lead_first else "zh"
+    board = board_preview(content, doc, archive)
+    if lesson is not None and CHART_VIEWER_HASH in archive.assets:
+        text = archive.assets[CHART_CREDITS_HASH].decode("utf-8")
+        label = {
+            "zh": "图表组件开源声明",
+            "en": "Chart viewer software notices",
+            "fr": "Licences du module graphique",
+        }.get(teaching.language(lesson.draft), "Chart viewer software notices")
+        board += (
+            f'<details><summary>{label}</summary>'
+            '<pre style="white-space:pre-wrap;overflow-wrap:anywhere">'
+            + html.escape(text)
+            + "</pre></details>"
+        )
+    if lesson is not None:
+        label = {
+            "zh": "互动组件与公式软件声明",
+            "en": "Interactive viewer and math software notices",
+            "fr": "Licences des outils interactifs et mathématiques",
+        }.get(teaching.language(lesson.draft), "Software notices")
+        board += (
+            f'<details><summary>{label}</summary>'
+            '<pre style="white-space:pre-wrap;overflow-wrap:anywhere">'
+            + html.escape(viewer_notices().decode("utf-8"))
+            + "</pre></details>"
+        )
+    draft = lesson.draft if lesson else {}
+    lead_first = draft.get("_lecture_first")
+    lang = teaching.language(draft) if lead_first else "zh"
+    split = draft.get("_board_first")
+    jump = {"zh": "定位板书", "en": "Find on board", "fr": "Voir au tableau"}[lang]
     heading, follow_label, _ = teaching.LABELS[lang]
+    dialogue = draft.get("_dialogue", False)
+    if dialogue:
+        heading, learner, teacher = {
+            "zh": ("课堂对话", "学习者", "老师"),
+            "en": ("Lesson dialogue", "Learner", "Teacher"),
+            "fr": ("Dialogue du cours", "Élève", "Professeur"),
+        }[lang]
     parts = []
-    for i, (_, turn) in enumerate(lesson.turns()):
+    targets = lesson.targets() if split else []
+    for i, (unit, turn) in enumerate(lesson.turns() if lesson else ()):
         prompt, answer = chat[i * 2]["html"], chat[i * 2 + 1]["html"]
-        if lead_first and turn["kind"] != "followup":
+        locate = ""
+        if split and unit is not None:
+            target = targets[i][2]
+            locate = f'<button class="locate" data-to="{target}" type="button">{jump}</button>'
+        if dialogue:
+            parts.append(
+                f'<section data-teaching="{turn["kind"]}" class="exchange">'
+                f'<div data-role="user"><span>{learner}</span>{prompt}</div>'
+                f'<div data-role="assistant">{locate}<span>{teacher}</span>{answer}</div></section>'
+            )
+        elif lead_first and turn["kind"] != "followup":
             parts.append(
                 f'<section data-teaching="{turn["kind"]}"><div class="cue" role="heading" aria-level="3">'
-                f"{prompt}</div>{answer}</section>"
+                f"{locate}{prompt}</div>{answer}</section>"
             )
         else:
             label = f'<span class="tag">{follow_label}</span>' if lead_first else ""
@@ -601,6 +823,9 @@ def preview(path, archive, doc, chat, lesson):
         else ("", "")
     )
     title = html.escape(doc.title)
+    headline = "" if re.search(r"<h1\b", content) else f'<div class="title"><h1>{title}</h1></div>'
+    transcript = f"<aside><h2>{heading}</h2>{turns}</aside>" if lesson else ""
+    layout = ' class="study"' if split else ""
     path.write_text(
         f"""<!doctype html><html lang="{lang}"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -615,9 +840,37 @@ img{{max-width:100%;height:auto}}figure{{margin:1.4em 0}}figcaption{{font-size:.
 table{{border-collapse:collapse;display:block;overflow:auto}}td p,th p{{margin:0}}.openclass-visual-print{{display:none}}@media print{{iframe{{display:none}}.openclass-visual-print{{display:block}}}}th,td{{border:1px solid #d4dfe1;padding:.36em .8em}}th{{background:#eef5f4}}
 .cue{{font-weight:650;color:#175c56;margin:1.7em 0 .5em}}.cue p{{margin:0}}
 .tag{{font-size:.8em;border:1px solid #b5d9d5;padding:.2em .5em;border-radius:.4em;margin-right:.65em}}
+.exchange{{padding:.8em 0 1.1em;overflow-wrap:anywhere}}
+.exchange>[data-role]{{display:flow-root}}.exchange>[data-role]>span:first-of-type{{display:block;color:#25655d;font-size:.82em;font-weight:650}}
+.exchange [data-role=user]{{width:fit-content;max-width:88%;margin-left:auto;background:#eaf3f8;border-radius:15px 15px 3px 15px;padding:.55em 1em;color:#1d3949}}
+.exchange [data-role=user]>span:first-of-type{{color:#446781}}.exchange [data-role=user]>p{{margin:0}}
+.exchange [data-role=assistant]{{margin-top:.85em}}.exchange [data-role=assistant]>p{{margin:.5em 0}}
+.exchange [data-role=assistant]>p:first-of-type{{clear:both}}
 details{{padding:12px 0;border-bottom:1px solid #dce5e4}}summary{{color:#075f59;cursor:pointer;font-weight:550}}
 summary p{{display:inline}}.katex{{font-size:1.09em}}blockquote{{margin:1em 0;padding:.1em 1em;background:#eef7f6;border-left:3px solid #278073}}
+article,aside{{min-width:0}}.locate{{float:right;cursor:pointer;border:1px solid #c7ddd8;border-radius:6px;background:white;color:#0d655a;padding:5px 8px;margin:0 0 4px 8px}}
+.locate:hover,.locate:focus-visible{{background:#e3f2ee}}.cue:after{{content:"";display:block;clear:both}}
+.study article :is(h1,h2,h3,h4,h5,h6){{scroll-margin-top:18px}}.study :focus-visible{{outline:2px solid #087468}}
+.study article [data-reading]{{background:#e6f6ee;outline:5px solid #e6f6ee}}.study aside h2{{font-size:18px}}
+.study aside section:has(.locate:focus){{background:#f2faf6;box-shadow:0 0 0 4px #f2faf6}}
+@media screen and (min-width:1080px){{main.study{{max-width:1510px;padding:0 28px;display:grid;grid-template-columns:minmax(345px,35%) minmax(0,1fr);column-gap:32px}}
+.study header{{grid-column:1/-1;padding:18px 0;border-bottom:1px solid #d9e1e5}}
+.study article{{grid-column:2;grid-row:2;padding:0 0 72px}}
+.study aside{{grid-column:1;grid-row:2;position:sticky;top:0;max-height:100vh;align-self:start;overflow:auto;overscroll-behavior:contain;padding:0 22px 40px 2px;border-right:1px solid #d9e1e5;font-size:16px}}
+.study aside>h2{{border:0;margin:0;background:white;position:sticky;top:0;padding:16px 0;color:#175c56;z-index:1}}
+.study .cue{{margin:1em 0 .4em}}}}
+@media print{{.locate{{display:none}}details>summary{{color:inherit}}}}
 </style><script>
+document.addEventListener("click", event => {{
+  const button = event.target.closest("button.locate");
+  if (!button) return;
+  const article = document.querySelector("article");
+  const headings = article.querySelectorAll(":scope > :is(h1,h2,h3,h4,h5,h6)");
+  const node = headings[Number(button.dataset.to)] || article.firstElementChild;
+  article.querySelector("[data-reading]")?.removeAttribute("data-reading");
+  node.dataset.reading = "";
+  node.scrollIntoView({{block:"start"}});
+}});
 window.addEventListener("message", event => {{
   const data = event.data;
   if (data?.type !== "layout" || !Number.isFinite(data.height)) return;
@@ -628,7 +881,7 @@ window.addEventListener("message", event => {{
     }}
   }}
 }});
-</script><main><header>OpenClass　/　课节预览</header><h1>{title}</h1>{board}<h2>{heading}</h2>{turns}</main>
+</script><main{layout}><header>OpenClass　/　课节预览</header><article>{headline}{board}</article>{transcript}</main>
 {script}<script>for(const el of document.querySelectorAll('[data-type="inline-math"],[data-type="block-math"]')){{
 katex.render(el.dataset.latex,el,{{displayMode:el.dataset.type==="block-math",throwOnError:true,trust:false,strict:"ignore"}})}}</script></html>""",
         encoding="utf-8",
@@ -665,6 +918,7 @@ def checked(root, work, inv, task, draft, code, plan, reuse_approved):
     info = {
         "input": stamp,
         "review_input": review_input,
+        **({"verified": draft["_verified"]} if draft.get("_verified") else {}),
         "sha256": filehash(path),
         "version": restored.manifest["spec_version"],
         "board_math": len(document_formulas(doc)),
@@ -672,6 +926,23 @@ def checked(root, work, inv, task, draft, code, plan, reuse_approved):
         "visuals": lesson.stats,
     }
     preview(html_path, restored, doc, chat, lesson)
+    if draft.get("_dialogue") == teaching.DIALOGUE_VERSION:
+        info["route_check"]=route_check(lesson)
+        targets = iter(lesson.targets())
+        turns = [
+            {"kind": t["kind"], "ask": t["ask"], "target": next(targets)[2] if i is not None else None}
+            for i, t in lesson.turns()
+        ]
+        capture = dest / "screens"
+        capture.mkdir(exist_ok=True)
+        info["playback"] = node_json(
+            root, [HERE / "playback.cjs"], json.dumps({
+                "path": str(html_path), "turns": turns, "shots": str(capture),
+                "frameCount": sum(v.get("engine") != "image" for v in lesson.stats.values()),
+                "checkpoints": [v.get("checkpoints",[]) for v in lesson.stats.values() if v.get("engine")!="image"],
+                "narrow": True, "formulas": info["board_math"] + info["chat_math"],
+            })
+        )
     info["preview"] = filehash(html_path)
     save(receipt, info)
     return lesson, path, info
@@ -720,6 +991,7 @@ def deliver(root, work, args, inv, plan, ready, failures):
     commit = git(root, "rev-parse", "HEAD")
     code = [
         commit,
+        git(chat_runtime(), "rev-parse", "HEAD"),
         os.environ.get("OPENCLASS_NARROW"),
         *(
             filehash(HERE / f)
@@ -727,9 +999,17 @@ def deliver(root, work, args, inv, plan, ready, failures):
                 "native.py",
                 "chat.cjs",
                 "inspect.cjs",
+                "presets.py",
+                "verify.py",
+                "playback.cjs",
+                "EXTRA_NOTICES.txt",
+                "THIRD_PARTY_NOTICES.txt",
                 "course.py",
                 "viewer.js",
                 "board.py",
+                "studio_board.py",
+                "board_first.py",
+                "workshop.py",
                 "citations.py",
                 "teaching.py",
                 "review.py",
@@ -759,6 +1039,11 @@ def deliver(root, work, args, inv, plan, ready, failures):
                 review.require_pass(work, task, plan)
             report = {
                 "order": task["order"],
+                **({"board_first": True} if draft.get("_board_first") else {}),
+                **(
+                    {"dialogue": "requests-v1" if draft["_dialogue"] is True else draft["_dialogue"]}
+                    if draft.get("_dialogue") else {}
+                ),
                 "id": key,
                 "title": task["title"],
                 "tags": task.get("tags", []),
@@ -797,9 +1082,12 @@ def deliver(root, work, args, inv, plan, ready, failures):
         ) as exc:
             failures[key] = (type(exc).__name__ + " " + str(getattr(exc, "detail", exc)))[:1400]
             print(key, failures[key], file=sys.stderr)
-    save(work / "last-run.json", {"commit": commit, "passed": details, "remaining": failures})
+    summary = work / "last-run.json"
+    if getattr(args, "isolated", False):
+        summary = work / "checks" / (args.lesson if args.cmd == "review" else args.ids[0]) / "result.json"
+    save(summary, {"commit": commit, "passed": details, "remaining": failures})
     if not lessons or (failures and not getattr(args, "partial", False)):
-        raise ValueError(f"未通过 {list(failures)}，详见 {work / 'last-run.json'}")
+        raise ValueError(f"未通过 {list(failures)}，详见 {summary}")
     if args.cmd in ("check", "review"):
         return {
             "passed": len(lessons),
@@ -816,6 +1104,7 @@ def deliver(root, work, args, inv, plan, ready, failures):
     ):
         stage = Path(tmp) / "delivery"
         (stage / "逐课").mkdir(parents=True)
+        (stage / "EXTRA_NOTICES.txt").write_bytes(viewer_notices())
         for row, file, lesson in zip(details, files, lessons, strict=True):
             outline.export_one(stage, work, lesson.task, row, file)
         volumes = []
@@ -852,7 +1141,11 @@ def deliver(root, work, args, inv, plan, ready, failures):
                 volumes,
                 plan.get("overview", ""),
             )
-        agenda = outline.index(stage, plan, title, details, volumes) if plan.get("chapters") else {}
+        agenda = {}
+        if plan.get("chapters"):
+            agenda = outline.index(stage, plan, title, details, volumes)
+        elif all(d.get("board_first") for d in details):
+            agenda = outline.book_index(stage, plan, title, details, volumes)
         save(
             stage / "课程目录.json",
             {

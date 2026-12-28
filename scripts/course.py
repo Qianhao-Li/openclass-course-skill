@@ -103,13 +103,20 @@ def git(repo, *args):
     ).stdout.strip()
 
 
-STUDIO = "bcc80f8565c2c18e5b2a65ea49e325868d8dfe05"
+STUDIO = "dc91a28d8898c869bf68c790aee0796573a5d24e"
 STUDIO_URL = "https://github.com/Qianhao-Li/openclass-studio.git"
 CACHE = (
     Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")).expanduser().resolve()
     / "openclass-course"
 )
 DEFAULT = CACHE / ("studio-" + STUDIO[:12])
+BOARD_FILES = (
+    ".cache/interactive-visuals/components/oc-author.cjs",
+    ".cache/interactive-visuals/components/oc-catalog.json",
+    ".cache/interactive-visuals/components/json-render.js",
+    ".cache/interactive-visuals/components/json-render.css",
+    "apps/api/openclass_core/services/teaching_agent/visual_tools.py",
+)
 
 
 SPEC = "0d4d6a6a30d28b61830e54c70e4081eae834fd3a"
@@ -153,37 +160,52 @@ def reader(args):
         subprocess.run([binary, "profiles", str(args.output.resolve())], check=True)
 
 
-def setup():
+def install_studio(target, revision):
     """Install only the pinned public checkout, outside any application or skill folder."""
     CACHE.mkdir(exist_ok=True, parents=True)
-    if not DEFAULT.exists():
+    if not target.exists():
         with tempfile.TemporaryDirectory(dir=CACHE) as temp:
             stage = Path(temp) / "studio"
             subprocess.run(["git", "init", "--quiet", str(stage)], check=True)
             subprocess.run(
-                ["git", "fetch", "--quiet", "--depth=1", STUDIO_URL, STUDIO], cwd=stage, check=True
+                ["git", "fetch", "--quiet", "--depth=1", STUDIO_URL, revision], cwd=stage, check=True
             )
             subprocess.run(
                 ["git", "checkout", "--quiet", "--detach", "FETCH_HEAD"], cwd=stage, check=True
             )
-            need(git(stage, "rev-parse", "HEAD") == STUDIO, "Unexpected Studio revision")
-            stage.rename(DEFAULT)
+            need(git(stage, "rev-parse", "HEAD") == revision, "Unexpected Studio revision")
+            stage.rename(target)
     need(
-        not DEFAULT.is_symlink()
-        and git(DEFAULT, "rev-parse", "HEAD") == STUDIO
-        and not git(DEFAULT, "status", "--porcelain", "--untracked-files=no"),
+        not target.is_symlink()
+        and git(target, "rev-parse", "HEAD") == revision
+        and not git(target, "status", "--porcelain", "--untracked-files=no"),
         "Existing Studio cache differs from the expected source.",
     )
     if (
-        not (DEFAULT / ".cache/interactive-visuals/components/echarts.js").is_file()
-        or not (DEFAULT / ".venv/bin/python").exists()
+        not (target / ".cache/interactive-visuals/components/echarts.js").is_file()
+        or not (target / ".venv/bin/python").exists()
+        or not all((target / name).is_file() for name in BOARD_FILES)
     ):
-        subprocess.run(["npm", "run", "studio:setup"], cwd=DEFAULT, check=True)
-    print("Studio ready", DEFAULT)
+        subprocess.run(["npm", "run", "studio:setup"], cwd=target, check=True)
+    print("Studio ready", target)
 
 
-def runtime():
-    root = Path(os.environ.get("OPENCLASS_ROOT", DEFAULT)).expanduser().resolve()
+def setup():
+    install_studio(DEFAULT, STUDIO)
+
+
+def runtime(*, board=False):
+    configured = os.environ.get("OPENCLASS_ROOT")
+    if board:
+        # Older installations set OPENCLASS_ROOT for the message renderer.
+        # An explicit board root always wins, and must support the native teacher.
+        if configured and not all((Path(configured).expanduser() / f).is_file() for f in BOARD_FILES):
+            configured = None
+        configured = os.environ.get("OPENCLASS_BOARD_ROOT") or configured
+    root = Path(configured or DEFAULT).expanduser().resolve()
+    if board:
+        need(all((root / f).is_file() for f in BOARD_FILES),
+             "请运行 course.py setup 或将 OPENCLASS_BOARD_ROOT 指向含课堂工具的 Studio。")
     need(
         all(
             (root / x).is_file()
@@ -220,6 +242,7 @@ return paths as text"""
 
 def intake(work, files, purpose, brief=None, mode=None):
     from teaching import STYLE
+    from workshop import VERSION
 
     need(purpose in PURPOSES, PURPOSE_QUESTION)
     need(
@@ -281,6 +304,7 @@ def intake(work, files, purpose, brief=None, mode=None):
             "batch": uuid.uuid4().hex,
             "purpose": purpose,
             "teaching_style": STYLE,
+            "board_workflow": VERSION,
             "created_at": datetime.now(timezone.utc).isoformat(),
             "files": sources,
             **({"design_mode": mode} if mode else {}),
@@ -413,6 +437,8 @@ def tasks(work):
             }
         if style := inventory.get("teaching_style") or plan.get("teaching_style"):
             task["teaching_style"] = style
+        if "purpose" in inventory and inventory.get("board_workflow"):
+            task["board_workflow"] = inventory["board_workflow"]
         # An explicitly confirmed pre-1.6 personal batch can keep its existing drafts.
         if purpose == "personal" and "purpose" not in inventory:
             task["task_sha256"] = fingerprint({k: v for k, v in task.items() if k != "purpose"})
@@ -426,6 +452,8 @@ def tasks(work):
 def write_tasks(work, rows):
     from publication import author_view
 
+    for folder in ("boards", "lessons", "questions"):
+        (work / folder).mkdir(exist_ok=True)
     for row in rows:
         save(work / "tasks" / (row["id"] + ".json"), author_view(row))
 
@@ -460,7 +488,8 @@ def validate(draft, task):
         check_text(s["title"])
         check_text(s["body"])
         need(
-            "\n" not in s["title"] and not re.search(r"(?m)^#{1,2}\s", s["body"]),
+            "\n" not in s["title"]
+            and (draft.get("_board_first") or not re.search(r"(?m)^#{1,2}\s", s["body"])),
             label + " 标题由打包器生成",
         )
         placed += MARK.findall(s["body"])
@@ -495,6 +524,8 @@ def run(args, root):
     if args.cmd == "doctor":
         return {
             "openclass": str(root),
+            "chat_renderer": str(runtime()),
+            "board_tools": (root / ".cache/interactive-visuals/components/oc-author.cjs").is_file(),
             "reader": SPEC if (READER / "ready").is_file() else None,
             "commit": git(root, "rev-parse", "HEAD"),
             "python": sys.version.split()[0],
@@ -610,12 +641,28 @@ def run(args, root):
         write_tasks(work, rows)
         return {"planned": len(rows), "tasks": str(work / "tasks")}
     selected = set(getattr(args, "ids", []))
-    if args.cmd in ("review", "inventory", "record"):
+    if args.cmd == "check" and args.isolated:
+        need(len(selected) == 1, "--isolated 每次核验一节课")
+    if args.cmd in ("prepare", "board", "deepen", "guide", "listen", "review", "inventory", "record"):
         selected = {args.lesson}
     need(selected <= {t["id"] for t in rows}, "未知课次")
+    import board_first
     import publication
     import review
+    import workshop
 
+    if args.cmd == "board":
+        from studio_board import author
+
+        task = next(t for t in rows if t["id"] == args.lesson)
+        return author(root, work, task, args.file, args.rules)
+    if args.cmd in ("prepare", "deepen", "guide"):
+        task = next(t for t in rows if t["id"] == args.lesson)
+        if args.cmd == "prepare":
+            return workshop.prepare(work, task)
+        if args.cmd == "deepen":
+            return workshop.deepen(root, work, task)
+        return board_first.guide(root, work, task)
     if args.cmd in ("inventory", "record"):
         task = next(t for t in rows if t["id"] == args.lesson)
         return review.submit(work, task, plan, args)
@@ -627,8 +674,12 @@ def run(args, root):
             continue
         f = work / "lessons" / (key + ".json")
         try:
+            if not f.is_file() and workshop.active(work, task):
+                failures[key] = workshop.next_step(work, task)
+                continue
             need(f.is_file(), "待撰写")
-            draft = compile_draft(parse(f), task)
+            raw = board_first.read(work, task, without_questions=args.cmd == "listen")
+            draft = compile_draft(raw, task)
             validate(draft, task)
             if task["purpose"] == "public":
                 publication.validate_content(task, draft)
@@ -636,6 +687,13 @@ def run(args, root):
             if task["purpose"] == "public":
                 publication.add_credits(task, result)
                 publication.check_reuse(task, result, plan, restricted)
+            if args.cmd == "listen":
+                return {
+                    "lesson": key,
+                    "lecture_sha256": raw["_lecture_sha256"],
+                    "sections": len(raw["sections"]),
+                    "lectures": len(raw["lectures"]),
+                }
             ready.append((task, result))
         except (ValueError, KeyError, IndexError, TypeError, AttributeError) as e:
             failures[key] = str(e)
@@ -703,6 +761,11 @@ def main():
         "pages",
         "plan",
         "status",
+        "prepare",
+        "board",
+        "deepen",
+        "guide",
+        "listen",
         "check",
         "review",
         "inventory",
@@ -734,10 +797,15 @@ def main():
             p.add_argument("source")
             p.add_argument("numbers", nargs="+", type=int)
             p.add_argument("--scale", type=float, default=2)
+        if cmd in ("check", "review"):
+            p.add_argument("--isolated", action="store_true", help="Store a per-lesson check result")
         if cmd == "check":
             p.add_argument("ids", nargs="*")
-        if cmd in ("review", "inventory", "record"):
+        if cmd in ("prepare", "board", "deepen", "guide", "listen", "review", "inventory", "record"):
             p.add_argument("lesson")
+        if cmd == "board":
+            p.add_argument("file", type=Path, nargs="?")
+            p.add_argument("--rules", action="store_true")
         if cmd == "review":
             from review import SUBJECTS
 
@@ -762,7 +830,7 @@ def main():
     args.purpose = purpose_gate(args)
     root = None
     if (
-        args.cmd in ("doctor", "check", "review", "build", "pages")
+        args.cmd in ("doctor", "board", "deepen", "guide", "check", "review", "build", "pages")
         or (
             args.cmd in ("intake", "discover")
             and (
@@ -776,7 +844,7 @@ def main():
             and any("pages" in s for s in parse(args.work / "sources.json")["files"].values())
         )
     ):
-        root = runtime()
+        root = runtime(board=args.cmd in {"doctor", "board", "deepen", "guide", "check", "review", "build"})
         if Path(sys.prefix).resolve() != (root / ".venv").resolve():
             os.execv(
                 str(root / ".venv/bin/python"),

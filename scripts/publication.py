@@ -212,6 +212,8 @@ def validate_content(task, draft):
                 f"{name} 需在对应板书放置实际图示或实验",
             )
             if card["kind"] == "experiment":
+                from review import visual_roles
+
                 visual = draft["visuals"][vid]
                 need(
                     "image" not in visual
@@ -219,6 +221,7 @@ def validate_content(task, draft):
                         visual.get("spec", {}).get("controls")
                         or visual.get("spec", {}).get("timeline")
                         or visual.get("engine") in ("parameter", "activity", "functions", "echarts")
+                        or (visual.get("engine") == "json-render" and "interaction" in visual_roles(visual))
                     ),
                     f"{name} 缺可操作实验",
                 )

@@ -10,7 +10,7 @@
 | 一节课 | 一个可分支的事件图。每个节点保留身份和历史关系。共用的前段可以接上不同的追问路线。 |
 | C0 | `kind=C` 且 `initial=true`，每课一个。创建新课时从空白板书起步，导入已有课时保留原有初态。 |
 | C | 实际板书变更，引用改动前后的文档和必要资源。 |
-| M | 完整教学事件，保留所参考的板书。主讲与小结使用中性的分段标题，追问使用具体疑问，均配完整讲述或解答。预制提示标为 `authored_learning_prompt`，可区分主讲、追问和归纳。 |
+| M | 完整教学事件，保留所参考的板书。新课主讲与小结使用固定推进短句，追问使用具体疑问，均配完整讲述或解答。预制提示标为 `authored_learning_prompt`。 |
 | E | 兼容旧课合并记录。读入时保留，制作普通新课时不额外生成。 |
 | 课程脚本 | 取当前分支的学习顺序 `learning_node_ids`。旧版缺显式顺序时由读取器沿父节点和学习上下文回溯。全图存储顺序 `node_order` 可能包含其他分支。 |
 | 当前板书 | 依照分支所应用的状态与文档游标还原。撤销的 C 仍可重做。M 可以继续保留。不要据最后一条消息猜当前板书。 |
@@ -32,7 +32,11 @@ python3 "$C" inspect "课程.ridoc" --lesson "实际课节ID" --include-text
 
 ## 新课里怎样读主讲和追问
 
-从 1.3 起，按板书项依次编排 M.explain，接本项零到多轮 M.followup，最后 M.summary。主讲和总结在 user_message 保留标题，assistant_message 是直接展示的老师讲述。追问保留完整预设问答。三种事件都保留 authored_learning_prompt 与 dialogue_kind，分别使用 assistant_source 值 external_authored_lecture、external_authored_followup 和 external_authored_summary 供界面区分。不要把这些标题读成学生提问。旧阅读器仍能读到完整的两端内容。旧课用原有标识回放，勿根据问号或用户手输的“继续下一项”改写历史。
+新导读的 `dialogue` 为 `requests-v2`。每个板书范围先完成全部 `explain`，再接零到多轮 `followup`，答完进入下一范围。全课以一次 `summary` 收束。主讲与总结的 `user_message` 按[三语短句](teaching.md)保存。首轮起讲，其后所有主讲都用继续短句，包括同一范围的续讲。只有追问的 `user_message` 保存学生对已讲内容的具体疑问。
+
+每个 M 用 `assistant_message` 保存教师回答。保留 `assistant_source=external_authored`，平台按用户与老师两条消息显示。用 `user_message_origin=authored_learning_prompt` 标明预制脚本，`dialogue_kind` 标明教学功能，`board_reply_location` 单独负责定位。禁止冒充登录用户真实发言。
+
+旧导读 `requests-v1` 保留原有推进请求。更早含 external_authored_lecture、external_authored_followup 和 external_authored_summary 的课件沿用原有显示约定，其中主讲和总结的 user_message 是标题。读取已有课件时保留全部历史，不按问号或措辞改写记录。
 
 ## 两个容器与使用场景
 
